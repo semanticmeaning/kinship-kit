@@ -771,6 +771,30 @@ fetch('tree.json', { cache: 'no-store' }).then(r => r.json()).then(d => { d.pers
   document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;top:60px;left:16px">Не удалось загрузить данные схемы (${esc(err.message)}). Обновите страницу.</p>`);
 });
 
+// К4 (30.11.2026): круг в связях «родитель» (человек — свой предок) вешал раскладку — находим и скрываем самое слабое звено
+function breakParentCycles() {
+  const RANK = { pot: -1, research: 0, hyp: 0, open: 0, family: 1, doc1: 2, doc2: 3 };
+  for (let guard = 0; guard < 50; guard++) {
+    const kids = new Map();
+    for (const e of E) if (e.t === 'parent' && !e.hide && e.lv !== 'rejected') { if (!kids.has(e.a)) kids.set(e.a, []); kids.get(e.a).push(e); }
+    const color = new Map(); let cyc = null;
+    for (const s of kids.keys()) {
+      if (cyc || color.has(s)) continue;
+      const st = [[s, 0]], path = []; color.set(s, 1);
+      while (st.length && !cyc) {
+        const top = st[st.length - 1], list = kids.get(top[0]) || [];
+        if (top[1] >= list.length) { color.set(top[0], 2); st.pop(); path.pop(); continue; }
+        const e = list[top[1]++], c = color.get(e.b);
+        if (c === 1) { const i = st.findIndex(x => x[0] === e.b); cyc = [...path.slice(i), e]; }
+        else if (!c) { color.set(e.b, 1); st.push([e.b, 0]); path.push(e); }
+      }
+    }
+    if (!cyc) return;
+    const weak = cyc.reduce((w, e) => ((e.syn ? -2 : RANK[e.lv] ?? 0) < (w.syn ? -2 : RANK[w.lv] ?? 0) ? e : w));
+    weak.hide = true; weak.cycle = true;
+    console.warn('Круг в связях «родитель»:', cyc.map(e => e.a + '→' + e.b).join(', '), '— скрыта', weak.id);
+  }
+}
 function init(data) {
   D = data; ALIASES = D.meta.aliases || []; P = new Map(D.persons.map(p => [p.id, p])); E = D.edges;
   if (D.meta.title) document.title = D.meta.title;
@@ -828,6 +852,7 @@ function init(data) {
       E.push(syn({ id: 'POTS-' + pid, a: pid, b: id, t: 'spouse', lv: 'pot' }));
       kids.forEach(k => E.push(syn({ id: 'POTP-' + k, a: id, b: k, t: 'parent', lv: 'pot' })));
     } }
+  breakParentCycles();
   (D.families || []).forEach(f => { FAMCOL[f.key] = f.color; });
   D.claims.forEach(c => { c.q = norm([c.text, c.next].join(' ')); });
   CL = new Map(D.claims.map(c => [c.id, c])); LN = new Map(D.lines.map(l => [l.id, l]));
@@ -911,7 +936,7 @@ const CONFIRMED = new Set(['tree-entry-unverified', 'family-reported', 'identity
 const CONF_LV = new Set(['doc2', 'doc1', 'family']);
 function allowed(p) { if (p.pot) return true; if (SLOT.has(p.id) && S.mode !== 'conf') return false; return S.mode === 'conf' ? CONFIRMED.has(p.cand) : p.cand !== 'unlikely' || S.showRej; }
 function claimShown(c) { return S.mode === 'conf' ? CONF_LV.has(c.lv) : true; }
-function edgeShown(e) { if (e.lv === 'pot') return true; return S.mode === 'conf' ? CONF_LV.has(e.lv) : e.lv !== 'rejected' || S.showRej; }
+function edgeShown(e) { if (e.cycle) return false; if (e.lv === 'pot') return true; return S.mode === 'conf' ? CONF_LV.has(e.lv) : e.lv !== 'rejected' || S.showRej; }
 function baseVisibleCore(p) { return p.direct || CAND.has(p.cand); }
 function baseVisible(p) {
   if (!allowed(p)) return false;
@@ -1229,6 +1254,62 @@ function layout(vis) {
       const first = row.findIndex(v => v.want !== undefined), minGap = (a, b) => (a.w + b.w) / 2 + gapU(a, b);
       for (let i = first + 1; i < row.length; i++) row[i].x = Math.max(row[i].x, row[i - 1].x + minGap(row[i - 1], row[i]));
       for (let i = first - 1; i >= 0; i--) row[i].x = Math.min(row[i].x, row[i + 1].x - minGap(row[i], row[i + 1])); } }
+  // выделенный человек: вся его видимая родня — все, до кого можно дойти по линиям (родители, дети, братья/сёстры, супруги, в т. ч. бывшие,
+  // версии, гипотезы; отброшенное — нет), — раскладывается кольцами вокруг него: родители над ним, дети под ним, братья и супруги рядом,
+  // дальше их родня. Ближние занимают места у своей цели первыми, дальние — снаружи. Остальные — плотно за краями, в прежнем порядке.
+  if (S.sel && unitOf.has(S.sel)) {
+    const su = unitOf.get(S.sel), adj = new Map(units.map(u => [u, []]));
+    for (const e of ve) { if (e.lv === 'rejected') continue;
+      const ua = unitOf.get(e.a), ub = unitOf.get(e.b); if (!ua || !ub || ua === ub) continue;
+      adj.get(ua).push([ub, off(e.b) - off(e.a)]); adj.get(ub).push([ua, off(e.a) - off(e.b)]); }
+    // кольца от выделенного: кто через кого достигнут (pred) и с каким сдвигом стоять относительно него (dp)
+    const dist = new Map([[su, 0]]), pred = new Map([[su, null]]), dp = new Map(), q = [su];
+    while (q.length) { const u = q.shift(); for (const [v, d] of adj.get(u)) if (!dist.has(v)) { dist.set(v, dist.get(u) + 1); pred.set(v, u); dp.set(v, d); q.push(v); } }
+    // если родители ребёнка ближе к выделенному, чем он сам, — ребёнок встаёт под ними (а не под тем, через кого его нашли)
+    const dOf = new Map(); for (const [u, l] of adj) for (const [v, d] of l) dOf.set(units.indexOf(u) + '>' + units.indexOf(v), d);
+    for (const e of ve) { if (e.t !== 'parent' || e.lv === 'rejected') continue;
+      const pu = unitOf.get(e.a), cu = unitOf.get(e.b); if (!pu || !cu || pu === cu || !dist.has(pu) || !dist.has(cu) || cu === su) continue;
+      if (dist.get(pu) < dist.get(cu) && (pred.get(cu) === pu || dist.get(pred.get(cu)) >= dist.get(pu))) { pred.set(cu, pu); dp.set(cu, dOf.get(units.indexOf(pu) + '>' + units.indexOf(cu))); } }
+    const G = FAMGAP + 2 * VPAD, rowOf = new Map();
+    for (const g of gensSorted) for (const u of rows.get(g)) rowOf.set(u, g);
+    // блоки: братья и сёстры, достигнутые через одного человека, в одном ряду — сплошным блоком (шины семей не переплетаются)
+    const bmap = new Map();
+    for (const u of dist.keys()) { if (u === su) continue; const k = rowOf.get(u) + '|' + units.indexOf(pred.get(u)); if (!bmap.has(k)) bmap.set(k, []); bmap.get(k).push(u); }
+    const blocks = [...bmap.values()].map(us => ({ us, g: rowOf.get(us[0]), dd: Math.min(...us.map(u => dist.get(u))) }));
+    blocks.sort((a, b) => a.dd - b.dd);
+    const placed = new Map(gensSorted.map(g => [g, []]));
+    placed.get(rowOf.get(su)).push([su.x - su.w / 2, su.x + su.w / 2]);
+    const put = (bl) => {
+      // цель — от уже стоящего родственника, через которого блок достигнут
+      bl.us.sort((a, b) => (pred.get(a).x - dp.get(a)) - (pred.get(b).x - dp.get(b)) || a.mem[0].localeCompare(b.mem[0]));
+      const w = bl.us.reduce((s2, u) => s2 + u.w, 0) + G * (bl.us.length - 1), h = w / 2;
+      const t = bl.us.reduce((s2, u) => s2 + pred.get(u).x - dp.get(u), 0) / bl.us.length;
+      const pl = placed.get(bl.g), ok = x => pl.every(([lo, hi]) => x + h + G <= lo || x - h - G >= hi);
+      let best = null;
+      for (const x of [t, ...pl.flatMap(([lo, hi]) => [lo - G - h, hi + G + h])]) if (ok(x) && (best === null || Math.abs(x - t) < Math.abs(best - t))) best = x;
+      pl.push([best - h, best + h]);
+      let x = best - h; for (const u of bl.us) { u.x = x + u.w / 2; x += u.w + G; }
+    };
+    for (const bl of blocks) put(bl);
+    for (const g of gensSorted) {
+      const pl = placed.get(g); if (!pl.length) continue;
+      const O = rows.get(g).filter(u => !dist.has(u));
+      let lo = Math.min(...pl.map(p => p[0])), hi = Math.max(...pl.map(p => p[1]));
+      for (const u of O.filter(u => u.x < su.x).sort((a, b) => b.x - a.x)) { u.x = lo - G - u.w / 2; lo -= u.w + G; }
+      for (const u of O.filter(u => u.x >= su.x).sort((a, b) => a.x - b.x)) { u.x = hi + G + u.w / 2; hi += u.w + G; }
+    }
+    // доводка обычной раскладкой: места колец — сильная цель, линии родства держат семьи вместе (шины не растягиваются)
+    const TT = new Map(units.map(u => [u, u.x])), TW = u => u === su ? 1e6 : dist.has(u) ? 6 : 2;
+    for (let it = 0; it < 30; it++) {
+      const order = it % 2 ? [...gensSorted].reverse() : gensSorted;
+      for (const g of order) {
+        const row = rows.get(g);
+        for (const u of row) { let s2 = TT.get(u) * TW(u), ws = TW(u); for (const [v, d, w] of links.get(u)) { s2 += (v.x + d) * w; ws += w; } u.d = s2 / ws; }
+        if (it < 15) row.sort((a, b) => a.d - b.d || a.mem[0].localeCompare(b.mem[0]));
+        pav(row);
+      }
+    }
+  }
   const pos = new Map();
   let minX = Infinity;
   for (const u of units) for (const m of u.mem) minX = Math.min(minX, u.x + off(m) - CW / 2);
@@ -1285,7 +1366,9 @@ function linkForced() {
     VIS = computeVisible();
   }
 }
+let GROW_N = 0, GROWING = false;
 function relayout(anchorId, animate = true) {
+  if (!GROWING) GROW_N = 0;
   VIS = computeVisible();
   linkForced();
   const before = anchorId && S.pos.get(anchorId);
@@ -1517,14 +1600,17 @@ function drawEdges(cur, withChips) {
     f.ref = f.cy - (LAY.lineOf.get(kid0) && !f.inner ? L2(kg) : 0);
     // от родителей с верхней линии колена вниз — через нижнюю линию по промежутку между карточками
     const p0 = f.ps[0], pg = P.get(p0).gen;
-    f.ojog = f.origins.map(([ox]) => { if (f.inner || LAY.lineOf.get(p0) || !TWO.has(pg)) return null; const fx = gapX(GY(pg, 1), ox); return fx === ox ? null : { fx, ox }; });
+    f.ojog = f.origins.map(([ox]) => {
+      // родители через колено (ребёнок на два колена ниже) — под карточками родителей вбок и вниз по промежутку среднего колена
+      if (!f.inner && !LAY.lineOf.get(p0) && !TWO.has(pg) && kg - pg >= 2) { const fx = gapX(GY(pg + 1, 0), ox); return fx === ox ? null : { fx, ox, jy: GY(pg, 0) + CH + 20, deep: true }; }
+      if (f.inner || LAY.lineOf.get(p0) || !TWO.has(pg)) return null; const fx = gapX(GY(pg, 1), ox); return fx === ox ? null : { fx, ox }; });
     // к ребёнку на нижней линии от родителей из колена выше — спуск по промежутку верхней линии
     f.kjog = new Map(); if (!f.inner) for (const k of f.kids.keys()) if (LAY.lineOf.get(k)) { const c = cur.get(k), cx = c.x + CW / 2, fx = gapX(GY(kg, 0), cx); if (fx !== cx) f.kjog.set(k, { fx, cx }); }
     const xs = [...[...f.kids.keys()].map(k => f.kjog.has(k) ? f.kjog.get(k).fx : cur.get(k).x + CW / 2), ...f.origins.map((o, i) => f.ojog[i] ? f.ojog[i].fx : o[0])];
     f.l = Math.min(...xs); f.r = Math.max(...xs);
     if (f.inner) putIn(kg, { l: f.l, r: f.r, set: y => { f.busIn = y; } });
     else put(f.ref, f);
-    f.ojog.forEach(j => j && putIn(pg, { l: Math.min(j.ox, j.fx), r: Math.max(j.ox, j.fx), set: y => { j.jy = y; } }));
+    f.ojog.forEach(j => j && !j.deep && putIn(pg, { l: Math.min(j.ox, j.fx), r: Math.max(j.ox, j.fx), set: y => { j.jy = y; } }));
     for (const j of f.kjog.values()) putIn(kg, { l: Math.min(j.fx, j.cx), r: Math.max(j.fx, j.cx), set: y => { j.jy = y; } });
   }
   // между линиями колена: уровни 16, 24, 32… над нижней линией; не хватает места — колено растёт на 8 за уровень
@@ -1535,7 +1621,9 @@ function drawEdges(cur, withChips) {
     const need = 8 * Math.max(0, ends.length - 1);
     if ((L2X.get(g) || 0) !== need) { L2X.set(g, need); grow = true; }
   }
-  if (grow) setTimeout(() => relayout(null, false));
+  // К4: высота колена и раскладка могут «качаться» (данные с кругом 29.11 — бесконечный relayout) — не больше 6 повторов подряд
+  if (grow && GROW_N++ < 6) setTimeout(() => { GROWING = true; relayout(null, false); GROWING = false; });
+  else if (grow) console.warn('Колена не устоялись за 6 перерисовок — оставлено как есть');
   // скобки над рядом (двоюродные, родство, несоседние супруги): свой уровень в промежутке, вертикали — в стороне от центра карточки
   const BRK = new Map(), side = new Map();
   for (const e of ve) {
@@ -1722,14 +1810,19 @@ function focusPerson(id, sel = true) {
 
 /* ---------- панель ---------- */
 function deselect() {
+  const prev = S.sel;
   S.sel = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   for (const el of cardEls.values()) el.classList.remove('sel');
+  if (LAY && prev && VIS.has(prev)) relayout(prev);  // родня выделенного возвращается на обычные места
   highlight(); renderPanel();
 }
 function select(id) {
+  const prev = S.sel;
   S.sel = id; S.tab = 'person';
   try { history.replaceState(null, '', '#' + id); } catch (e) {}
   for (const [i, el] of cardEls) el.classList.toggle('sel', i === id);
+  // родня выделенного собирается вокруг него; экран держится за его карточку
+  if (LAY && prev !== id && (VIS.has(id) || (prev && VIS.has(prev)))) relayout(VIS.has(id) ? id : prev);
   highlight();
   if (isM()) { closeMenu(); document.body.classList.remove('mlines'); openP(); }
   renderPanel();

@@ -270,6 +270,74 @@ class TestDesignData(Base):
         self.assertNotIn(alive, json.dumps(pub["versions"]))
 
 
+class TestSchemeRobustness(Base):
+    """Надёжность схемы (из дела, drevo-v24): круг в связях, тождество на 3+ лиц, возраст, отброшенное и гипотеза, колена."""
+
+    def claim(self, *args):
+        return json.loads(self.kin("claim", "add", *args, "--json").stdout)["claim_id"]
+
+    def tree(self):
+        res = self.kin("site", "build")
+        return json.loads((self.case / "site" / "private" / "tree.json").read_text(encoding="utf-8")), res
+
+    def pair(self, data, a, b, t=None):
+        return [e for e in data["edges"] if {e["a"], e["b"]} == {a, b} and (t is None or e["t"] == t)]
+
+    def test_parent_cycle_is_broken_with_warning(self):
+        a = self.add_source("svid", group="g1")
+        x = self.person("Ветлугин Прохор", "deceased", "identity-confirmed")
+        y = self.person("Ветлугин Савва Прохорович", "deceased", "identity-confirmed")
+        z = self.person("Ветлугин Лука Саввич", "deceased", "identity-confirmed")
+        self.kin("case", "set", f"root_person={z}")
+        self.kin("rel", "add", x, "parent-of", y, "--sources", a, "--status", "single-source")
+        self.kin("rel", "add", y, "parent-of", z, "--sources", a, "--status", "single-source")
+        weak = self.claim("--type", "parentage", "--subject", f"{z};{x}", "--statement", "Лука — отец Прохора?", "--status", "hypothesis")
+        data, res = self.tree()
+        par = {(e["a"], e["b"]) for e in data["edges"] if e["t"] == "parent"}
+        self.assertEqual(par, {(x, y), (y, z)})                         # слабое звено круга (гипотеза) не рисуется
+        self.assertIn("круг", res.stderr)
+        self.assertIn(weak, res.stderr)
+
+    def test_identity_of_many_pairs_by_sex_and_name(self):
+        m1 = self.person("Сомов Глеб Ильич", "deceased", "candidate", "--sex", "m")
+        m2 = self.person("Сомов Глеб Ильич (1901)", "deceased", "candidate", "--sex", "m")
+        f1 = self.person("Сомова Вера Петровна", "deceased", "candidate", "--sex", "f")
+        f2 = self.person("Сомова Вера Петровна (1903)", "deceased", "candidate", "--sex", "f")
+        self.claim("--type", "identity", "--subject", f"{m1};{f1};{m2};{f2}", "--statement", "Возможно, одна семья", "--status", "hypothesis")
+        data, _ = self.tree()
+        ids = [e for e in data["edges"] if e["t"] == "identity"]
+        self.assertEqual({frozenset((e["a"], e["b"])) for e in ids}, {frozenset((m1, m2)), frozenset((f1, f2))})
+
+    def test_parentage_hypothesis_needs_twelve_years(self):
+        a = self.person("Ветлугин Иван", "deceased", "candidate", "--birth", "1880")
+        b = self.person("Ветлугин Пётр Иванович", "deceased", "candidate", "--birth", "1885")
+        self.claim("--type", "parentage", "--subject", f"{a};{b}", "--statement", "Иван — отец Петра?", "--status", "hypothesis")
+        data, _ = self.tree()
+        self.assertEqual(self.pair(data, a, b), [])
+
+    def test_hypothesis_replaces_rejected_claim_of_same_type(self):
+        a = self.person("Ветлугин Иван", "deceased", "candidate", "--birth", "1850")
+        b = self.person("Ветлугин Пётр Иванович", "deceased", "candidate", "--birth", "1880")
+        self.claim("--type", "parentage", "--subject", f"{a};{b}", "--statement", "Старая версия", "--status", "rejected", "--rationale", "x")
+        self.claim("--type", "parentage", "--subject", f"{a};{b}", "--statement", "Новая версия", "--status", "hypothesis")
+        data, _ = self.tree()
+        self.assertEqual([e["lv"] for e in self.pair(data, a, b, "parent")], ["research"])
+
+    def test_spouses_in_one_generation_child_below_parent(self):
+        a = self.add_source("svid", group="g1")
+        root = self.person("Ветлугин Корень", "deceased", "identity-confirmed", "--birth", "1900")
+        kid = self.person("Ветлугин Сын", "deceased", "identity-confirmed", "--birth", "1925")
+        wife = self.person("Сомова Жена", "deceased", "identity-confirmed", "--birth", "1927")
+        self.kin("case", "set", f"root_person={root}")
+        self.kin("rel", "add", root, "parent-of", kid, "--sources", a, "--status", "single-source")
+        self.kin("rel", "add", root, "sibling-of", wife, "--sources", a, "--status", "single-source")  # путь даёт жене колено корня
+        self.kin("rel", "add", kid, "spouse-of", wife, "--sources", a, "--status", "single-source")
+        data, _ = self.tree()
+        gen = {p["id"]: p["gen"] for p in data["persons"]}
+        self.assertEqual(gen[kid], gen[root] + 1)
+        self.assertEqual(gen[wife], gen[kid])
+
+
 class TestLayoutCheck(Base):
     """Раскладка проверяется в headless Chrome самопроверкой страницы (?check=1, ?pcheck=1); без Chrome — пропуск."""
 
@@ -406,6 +474,10 @@ console.log(JSON.stringify(viewable([{ a: 'A-1', f: ['p.html.txt'] }, { a: 'A-2'
             pub = json.loads((case / "site" / "public" / "tree.json").read_text(encoding="utf-8"))
             p2 = next(p for p in pub["persons"] if p["id"] == "P-0002")
             self.assertTrue(p2["story"] and p2["photo"]["f"].startswith("photos/"))
+            # выделенный человек: родня собирается кольцами — без линий под карточками и наложений
+            for pid in ("P-0002", "P-0004"):
+                c = self.site.layout_probe(case / "site" / "private", f"check=1#{pid}")
+                self.assertEqual((c["under"], c["overlap"]), (0, 0), pid)
             # фото приходит позже панели, открытой по ссылке: шапка панели всё равно с портретом
             dom = self._dom(case / "site" / "private", "x=1#P-0002")
             self.assertRegex(dom, r'class="pava [MFU]? ?photo"')

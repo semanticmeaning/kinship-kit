@@ -758,5 +758,13 @@
 [
 "placeholder=\"Ваше имя *\" aria-label=\"Ваше имя\"",
 "placeholder=\"Your name *\" aria-label=\"Your name\""
+],
+[
+"console.warn('Круг в связях «родитель»:', cyc.map(e => e.a + '→' + e.b).join(', '), '— скрыта', weak.id);",
+"console.warn('Cycle in parent links:', cyc.map(e => e.a + '→' + e.b).join(', '), '— hidden', weak.id);"
+],
+[
+"console.warn('Колена не устоялись за 6 перерисовок — оставлено как есть');",
+"console.warn('Generations did not settle in 6 redraws — left as is');"
 ]
 ]
