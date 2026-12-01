@@ -81,6 +81,82 @@ def _color(value) -> str:
     return value if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{3,8}", value) else DEFAULT_LINE_COLOR
 
 
+STRENGTH = {"research": 0, "open": 0, "hyp": 0, "family": 1, "doc1": 2, "doc2": 3}
+
+
+def _break_parent_cycles(edges: list) -> None:
+    """Круг в связях «родитель» (человек — свой предок) вешал раскладку страницы: самое слабое звено круга
+    не рисуется, с предупреждением при сборке. Обычно круг — ошибка данных или гипотеза, противоречащая документу."""
+    while True:
+        kids_of = defaultdict(list)
+        for e in edges:
+            if e["t"] == "parent" and e["lv"] != "rejected":
+                kids_of[e["a"]].append(e)
+        color, cyc = {}, None
+        for start in sorted(kids_of):
+            if start in color:
+                continue
+            stack, path = [(start, iter(kids_of[start]))], []
+            color[start] = 1
+            while stack and not cyc:
+                node, it = stack[-1]
+                e = next(it, None)
+                if e is None:
+                    color[node] = 2
+                    stack.pop()
+                    if path:
+                        path.pop()
+                    continue
+                if color.get(e["b"]) == 1:
+                    i = next(k for k, x in enumerate(path) if x["a"] == e["b"]) if any(x["a"] == e["b"] for x in path) else len(path)
+                    cyc = path[i:] + [e]
+                elif e["b"] not in color:
+                    color[e["b"]] = 1
+                    stack.append((e["b"], iter(kids_of[e["b"]])))
+                    path.append(e)
+            if cyc:
+                break
+        if not cyc:
+            return
+        weak = min(cyc, key=lambda e: (STRENGTH.get(e["lv"], 0), e["id"]))
+        _warn(f"круг в связях «родитель» {' → '.join([cyc[0]['a']] + [e['b'] for e in cyc])}; "
+              f"не рисуется {weak['id']} ({weak['a']} → {weak['b']})")
+        edges.remove(weak)
+
+
+def _settle_generations(gen: dict, edges: list, root: str | None) -> None:
+    """Ребёнок строго ниже родителя, супруги в одном колене. Конфликт путей решается сдвигом вниз;
+    корень и его предки неподвижны."""
+    rel = [e for e in edges if e["lv"] != "rejected" and e["t"] in ("parent", "spouse") and e["a"] in gen and e["b"] in gen]
+    fixed, stack = set(), [root] if root in gen else []
+    while stack:
+        x = stack.pop()
+        if x not in fixed:
+            fixed.add(x)
+            stack += [e["a"] for e in rel if e["t"] == "parent" and e["b"] == x]
+    for _ in range(len(gen) + 10):
+        moved = 0
+        for e in rel:
+            a, b = e["a"], e["b"]
+            if e["t"] == "parent":
+                if gen[b] < gen[a] + 1:
+                    if b not in fixed:
+                        gen[b] = gen[a] + 1
+                        moved += 1
+                    elif a not in fixed:
+                        gen[a] = gen[b] - 1
+                        moved += 1
+            elif gen[a] != gen[b]:
+                lo = max(gen[a], gen[b])
+                for x in (a, b):
+                    if gen[x] != lo and x not in fixed:
+                        gen[x] = lo
+                        moved += 1
+        if not moved:
+            return
+    _warn("колена не согласованы (родитель, ребёнок, супруги) — проверьте круг в связях")
+
+
 PHOTO_KINDS = {".jpg", ".jpeg", ".png", ".webp"}
 POT_ID = re.compile(r"^[A-Za-z][A-Za-z0-9-]{0,40}$")
 
@@ -257,21 +333,60 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
         if lv == "rejected":
             e["reason"] = r.get("rationale", "")
         add_edge(e)
+    def year(pid):
+        return edtf.sort_year(pmap[pid]["birth"]) if pid in pmap else None
+
+    def given(pid):
+        """Имя и отчество из «Фамилия Имя Отчество» — для пар «одно лицо»."""
+        words = re.findall(r"[А-Яа-яЁёA-Za-z]{2,}", clean_name(pmap[pid]["label"]))
+        return {w.lower().replace("ё", "е") for w in words[1:]}
+
+    def sex(pid):
+        return reg_persons.get(pid, {}).get("sex", "u") or "u"
+
+    def claim_pairs(t, s):
+        """Пары для линий из утверждения. В parentage первый — родитель; пара рисуется, только если родитель старше
+        на 12+ лет (когда оба года известны). «Одно лицо» с 3+ людьми — пары одного пола с общим именем или отчеством,
+        а не «первый с каждым» (иначе тождество мужчины с женщиной)."""
+        if t == "parent":
+            ya, yb = year(s[0]), year(s[1])
+            return [] if ya and yb and yb - ya < 12 else [(s[0], s[1])]
+        if t == "identity" and len(s) > 2:
+            return [(x, y) for i, x in enumerate(s) for y in s[i + 1:]
+                    if ("u" in (sex(x), sex(y)) or sex(x) == sex(y)) and given(x) & given(y)]
+        return [(s[0], s[1])]
+
+    def blocks(e, t):
+        """Что мешает нарисовать линию из утверждения: связь того же типа или любая не отброшенная (кроме «родства»)."""
+        return e["t"] == t or (e["lv"] != "rejected" and e["t"] != "kinship")
+
     for c in claims.values():  # гипотезы родства и «возможно, одно лицо» — из утверждений
         t = CLAIM_T.get(c["type"])
         s = [x for x in c["subj"] if x in visible]
         if not t or len(s) < 2 or (t != "identity" and c["lv"] not in ("hyp", "open", "rejected")):
             continue
-        a, b = s[0], s[1]  # в parentage первый — родитель
-        add_edge({"id": c["id"], "a": a, "b": b, "t": t, "lv": "rejected" if c["lv"] == "rejected" else "research",
-                  "st": c["st"], "claims": [c["id"]], "arts": c["arts"], "why": c["text"], "need": c["next"],
-                  "docs": c["docs"], **({"reason": c["why"] or c["text"]} if c["lv"] == "rejected" else {})})
+        rej = c["lv"] == "rejected"
+        for a, b in claim_pairs(t, s):
+            same = [e for e in edges if {a, b} == {e["a"], e["b"]}]
+            if rej and same:  # отброшенное — только если между парой ничего нет
+                continue
+            # гипотеза главнее отброшенного утверждения того же типа: оно уступает ей место
+            beaten = [e for e in same if e["t"] == t and e["lv"] == "rejected" and e["id"].startswith("C-") and not rej]
+            if any(blocks(e, t) for e in same if e not in beaten):
+                continue
+            for e in beaten:
+                edges.remove(e)
+                seen.discard((t, *sorted((a, b))))
+            add_edge({"id": c["id"], "a": a, "b": b, "t": t, "lv": "rejected" if rej else "research",
+                      "st": c["st"], "claims": [c["id"]], "arts": c["arts"], "why": c["text"], "need": c["next"],
+                      "docs": c["docs"], **({"reason": c["why"] or c["text"]} if rej else {})})
     for c in claims.values():  # окончание брака
         if c["type"] in ("divorce", "widowhood") and len(c["subj"]) >= 2:
             for e in edges:
                 if e["t"] == "spouse" and {e["a"], e["b"]} == set(c["subj"][:2]):
                     e["end"] = {"kind": "divorce" if c["type"] == "divorce" else "widow", "claim": c["id"], "text": c["text"], "lv": c["lv"]}
     edges.sort(key=lambda e: (e["t"], e["a"], e["b"], e["id"]))
+    _break_parent_cycles(edges)
 
     # --- колена (как в site.generations) и прямая линия
     gen = site.generations(pub)
@@ -281,6 +396,7 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
     for pid in gen:
         if gen[pid] is None:
             gen[pid] = floor  # без опоры — над всеми, чтобы не смешивать с прямой линией
+    _settle_generations(gen, edges, root)
     par, kids = defaultdict(list), defaultdict(list)
     for e in edges:
         if e["t"] == "parent" and e["lv"] != "rejected":

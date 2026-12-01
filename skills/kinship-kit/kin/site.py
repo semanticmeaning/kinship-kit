@@ -255,12 +255,46 @@ def layout_probe(out: Path, query: str, page: Path | None = None) -> dict | None
         return None
 
 
+def _data_checks(tree_json: Path) -> list[str]:
+    """До Chrome, по tree.json: родитель не старше ребёнка на 12 лет и круг в связях «родитель»
+    (экспорт рвёт круги, так что здесь круг — признак ошибки в самом экспорте)."""
+    try:
+        d = json.loads(tree_json.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    year = {p["id"]: (p.get("b") or {}).get("y") for p in d.get("persons", [])}
+    par = [e for e in d.get("edges", []) if e.get("t") == "parent" and e.get("lv") != "rejected"]
+    out = [f"родитель {e['a']} ({year[e['a']]}) не старше ребёнка {e['b']} ({year[e['b']]}) на 12 лет — {e['id']}"
+           for e in par if year.get(e["a"]) and year.get(e["b"]) and year[e["b"]] - year[e["a"]] < 12]
+    kids = {}
+    for e in par:
+        kids.setdefault(e["a"], []).append(e["b"])
+    color = {}
+    for start in sorted(kids):
+        if start in color:
+            continue
+        stack, color[start] = [(start, iter(kids.get(start, [])))], 1
+        while stack:
+            node, it = stack[-1]
+            nxt = next(it, None)
+            if nxt is None:
+                color[node] = 2
+                stack.pop()
+            elif color.get(nxt) == 1:
+                out.append(f"круг в связях «родитель» через {nxt}")
+            elif nxt not in color:
+                color[nxt] = 1
+                stack.append((nxt, iter(kids.get(nxt, []))))
+    return out
+
+
 def check_layout(out: Path, page: Path | None = None) -> list[str]:
     """Раскладка сайта на собранных данных в headless Chrome: линии под карточками, наложения, ошибки панели у каждого
     человека, люди вне разрешённого режимом. Строки «предупреждение: …»; пустой список — всё в порядке."""
+    warn = _data_checks(out / "tree.json")
     if not find_chrome():
-        return ["примечание: Chrome/Chromium не найден — раскладка сайта не проверена (kin работает и без него)"]
-    warn = []
+        return [f"предупреждение: {w}" for w in warn] + \
+            ["примечание: Chrome/Chromium не найден — раскладка сайта не проверена (kin работает и без него)"]
     for query in ("check=1", "check=1&all=1", "check=1&mode=conf"):
         c = layout_probe(out, query, page)
         if c is None:
