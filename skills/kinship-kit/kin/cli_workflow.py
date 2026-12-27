@@ -7,12 +7,11 @@ import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from . import audit, i18n, migrations, site, workflow
+from . import i18n, migrations, site, site_publish, workflow
 from .i18n import t
 from .store import REGISTERS, Case, KinError, find_case_dir, split_ids
 
@@ -389,54 +388,30 @@ def cmd_agents_install(args) -> int:
 
 
 def cmd_site_publish(args) -> int:
-    """Собрать (аудит + фильтр + проверка утечек) и скопировать в папку выкладки. Ничего не отправляет в сеть сам."""
+    """Проверить сборку и заменить папку выкладки целиком. Ничего не отправляет в сеть сам."""
     case = _case(args)
     target = Path(args.to or case.config.get("publish", {}).get(args.profile, "")).expanduser()
     if not str(target) or str(target) == ".":
         raise KinError("Укажите --to <папка выкладки> (или case.json → publish.<профиль>)")
+    if target.exists() or target.is_symlink():
+        site_publish._plain(target)
     target = target.resolve()
     if args.profile == "private" and not args.password_protected:
         raise KinError("Приватная сборка содержит живых: выкладывайте только за паролем и подтвердите --password-protected "
                        "(рецепт Caddy + basic_auth — docs/deploy.md).")
-    forbidden = {Path("/"), Path.home().resolve(), SKILL_DIR.parent.parent.resolve()}
-    if target in forbidden or target == case.root or case.root in target.parents or target in case.root.parents:
+    kit = SKILL_DIR.parent.parent.resolve()
+    forbidden = {Path(target.anchor), Path.home().resolve()}
+    if (target in forbidden or target == case.root or case.root in target.parents or target in case.root.parents
+            or target == kit or kit in target.parents or target in kit.parents):
         raise KinError(f"{target}: нельзя выкладывать в корень диска, домашнюю папку, папку дела или набора и их родителей — "
                        "укажите отдельную папку веб-сервера")
-    manifest_path = target / MANIFEST
-    previous: list[str] = []
-    if target.exists() and any(target.iterdir()):
-        if not manifest_path.is_file():
-            raise KinError(f"{target} не пуста и не создана kin site publish (нет {MANIFEST}) — укажите пустую папку")
-        try:
-            previous = json.loads(manifest_path.read_text(encoding="utf-8"))["files"]
-        except (ValueError, KeyError):
-            raise KinError(f"{manifest_path}: повреждён — разберитесь вручную") from None
-    res = audit.run(case)
-    if res["errors"]:
-        raise KinError(f"Публикация остановлена: ошибок аудита {len(res['errors'])} (kin audit)")
-    out = site.build(case, args.profile)
-    files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
+    files = site_publish.publish(case, args.profile, target, dry_run=args.dry_run)
     if args.dry_run:
         print(f"Проверка пройдена. Будет скопировано в {target}:\n" + "\n".join(f"- {f}" for f in files))
         return 0
-    target.mkdir(parents=True, exist_ok=True)
-    for rel in set(previous) - set(files):  # удаляем только то, что сами выложили раньше
-        old = (target / rel).resolve()
-        if target in old.parents and old.is_file():
-            old.unlink()
-    for rel in files:
-        dest = target / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(out / rel, dest)
-    manifest_path.write_text(json.dumps({"profile": args.profile, "files": files}, ensure_ascii=False, indent=1),
-                             encoding="utf-8")
     case.journal(_actor(args), "publish", args.profile, {"to": str(target), "files": len(files)})
     print(f"Опубликовано ({args.profile}): {len(files)} файлов → {target}")
     return 0
-
-
-MANIFEST = ".kin-publish.json"
-
 
 
 HOOK_MARK = "# kinship-kit post-commit"

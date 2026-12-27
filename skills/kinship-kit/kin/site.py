@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 from collections import deque
 from pathlib import Path
 
@@ -136,13 +137,25 @@ def _p(data: dict, pid: str) -> dict:
 
 
 def build(case: Case, profile: str = "private") -> Path:
+    if profile not in publish.PROFILES:
+        raise KinError(f"Неизвестный профиль {profile!r}")
     out = case.root / "site" / profile
     if out.exists():  # удалить до сборки: при ошибке не должна остаться прежняя (возможно, устаревшая) версия
         shutil.rmtree(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f".{profile}-", dir=out.parent) as tmp:
+        stage = Path(tmp) / "site"
+        stage.mkdir()
+        build_into(case, profile, stage)
+        os.replace(stage, out)
+    return out
+
+
+def build_into(case: Case, profile: str, out: Path, *, strict_layout: bool = False) -> Path:
+    """Сборка в уже созданную отдельную папку; рабочий сайт здесь не меняется."""
     from . import tree_data  # локальный импорт: tree_data использует generations из этого модуля
-    _, pub, hidden = publish.write(case, profile)
+    _, pub, _ = publish.write(case, profile)
     data, manifest = tree_data.build(case, profile, pub)
-    out.mkdir(parents=True)
     (out / "tree.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     for src, rel in manifest:  # файлы источников к фактам (в public — только scan_publication=allow)
         dest = out / rel
@@ -175,24 +188,33 @@ def build(case: Case, profile: str = "private") -> Path:
         (out / "robots.txt").write_text("User-agent: *\nAllow: /\n", encoding="utf-8")
     else:
         (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
-    # повторная проверка всей сборки (все маршруты = все файлы папки)
-    terms = publish.forbidden_terms(case, {pid: "" for pid in hidden})
-    files = sorted(p for p in out.rglob("*") if p.is_file())
-    docs = [p for p in files if (out / "docs") in p.parents]
-    # данные и страница — полная проверка; файлы документов выкладываются только по явному решению автора
-    # (в public — scan_publication=allow), а в старых документах совпадения имён с живыми родственниками неизбежны:
-    # в них проверяются только e-mail, телефоны и локальные пути
-    problems = publish.check_leaks([p for p in files if p not in docs], terms) + publish.check_leaks(docs, [])
-    if problems:
-        shutil.rmtree(out)
-        raise KinError("Сайт не собран — утечки в сборке:\n- " + "\n- ".join(problems))
-    # раскладка на этих данных: линии под карточками, наложения, ошибки панели (KIN_SKIP_LAYOUT_CHECK=1 — без неё)
-    for line in ([] if os.environ.get("KIN_SKIP_LAYOUT_CHECK") == "1" else check_layout(out)):
-        print(line, file=sys.stderr)
+    validate(case, profile, out, strict_layout=strict_layout, approved_docs={rel for _, rel in manifest})
     if (theme / "index.html").is_file():
         print("примечание: своя страница дела (theme/index.html) не проверяется автоматически — раскладка проверена "
               "по общему шаблону; смотрите сайт глазами", file=sys.stderr)
     return out
+
+
+def validate(case: Case, profile: str, out: Path, *, layout: bool = True, strict_layout: bool = False,
+             approved_docs: set[str] | None = None) -> None:
+    """Повторная проверка всех файлов сборки, включая сохранённые чужие файлы выкладки."""
+    _, hidden = publish.build(case, profile)
+    terms = publish.forbidden_terms(case, hidden)
+    files = sorted(p for p in out.rglob("*") if p.is_file())
+    docs = [p for p in files if p.relative_to(out).as_posix() in (approved_docs or set())]
+    # данные и страница — полная проверка; файлы документов выкладываются только по явному решению автора
+    # (в public — scan_publication=allow), а в старых документах совпадения имён с живыми родственниками неизбежны:
+    # в них проверяются только e-mail, телефоны и локальные пути. Это исключение — только для текущего
+    # манифеста разрешённых документов, а не для произвольных сохранённых файлов под docs/.
+    problems = publish.check_leaks([p for p in files if p not in docs], terms) + publish.check_leaks(docs, [])
+    if problems:
+        raise KinError("Сайт не собран — утечки в сборке:\n- " + "\n- ".join(problems))
+    # раскладка на этих данных: линии под карточками, наложения, ошибки панели (KIN_SKIP_LAYOUT_CHECK=1 — без неё)
+    warnings = [] if not layout or os.environ.get("KIN_SKIP_LAYOUT_CHECK") == "1" else check_layout(out)
+    if strict_layout and any(line.startswith("предупреждение:") for line in warnings):
+        raise KinError("Публикация остановлена: проверка раскладки:\n" + "\n".join(warnings))
+    for line in warnings:
+        print(line, file=sys.stderr)
 
 
 CHROME_PATHS = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -308,7 +330,9 @@ def check_layout(out: Path, page: Path | None = None) -> list[str]:
         if c.get("notAllowed"):
             warn.append(f"показаны люди, не разрешённые режимом ({query}): {', '.join(c['notAllowed'][:5])}")
     c = layout_probe(out, "pcheck=1", page)
-    if c and c.get("err"):
+    if c is None:
+        warn.append("проверка панели не выполнилась — страница не собралась")
+    elif c.get("err"):
         warn.append(f"ошибки панели: {len(c['err'])}, например {c['err'][:2]}")
     return [f"предупреждение: {w}" for w in warn]
 
