@@ -605,6 +605,7 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
             "claims": [c["id"] for c in pc],
             "q": norm(" ".join([p["label"], "; ".join(p.get("variants") or []), " ".join(written[pid])]), aliases),
             "fam": fam_of.get(pid),
+            **({"search": p["search"]} if p.get("search") else {}),
         })
 
     out_claims = []
@@ -659,6 +660,11 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
     h = hashlib.sha256()
     for name in ("persons", "claims", "relationships", "artifacts"):
         h.update(case.path(name).read_bytes())
+    if not public:
+        for name in ("tasks", "hypotheses", "searches", "requests", "reviews"):
+            h.update(case.path(name).read_bytes())
+        # review_ok зависит и от журнала: одинаковые CSV могут дать разную действительность ревью.
+        h.update(json.dumps({p["id"]: p.get("search") for p in pub["persons"]}, sort_keys=True, ensure_ascii=False).encode())
     h.update(json.dumps(case.config.get("lines", []), sort_keys=True, ensure_ascii=False).encode())
     h.update(json.dumps(case.config.get("site", {}), sort_keys=True, ensure_ascii=False).encode())
 

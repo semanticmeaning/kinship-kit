@@ -1,5 +1,161 @@
 [
 [
+"'Индивидуальные поиски'",
+"'Individual searches'"
+],
+[
+"'Что уже проверено'",
+"'Checks completed'"
+],
+[
+"'Текущие поиски'",
+"'Current searches'"
+],
+[
+"'Условие возврата'",
+"'When to resume'"
+],
+[
+"'Результат'",
+"'Result'"
+],
+[
+"'Следующий шаг не указан.'",
+"'No next step specified.'"
+],
+[
+"'Следующий шаг'",
+"'Next step'"
+],
+[
+"'Срок ответа: '",
+"'Reply due: '"
+],
+[
+"'Ограничения'",
+"'Limitations'"
+],
+[
+"'Где проверяем'",
+"'Sources to check'"
+],
+[
+"Версия отвергнута. Нужен следующий поиск.",
+"The hypothesis was rejected. A new search is needed."
+],
+[
+"'Поиск закрыт без находки'",
+"'Search closed without a finding'"
+],
+[
+"'Завершено'",
+"'Completed'"
+],
+[
+"'Версия стала фактом'",
+"'Claim established'"
+],
+[
+"'Когда повторить'",
+"'When to repeat'"
+],
+[
+"'Нельзя заключать'",
+"'Unsupported conclusions'"
+],
+[
+"'Можно заключить'",
+"'Supported conclusions'"
+],
+[
+"'Задач: '",
+"'Tasks: '"
+],
+[
+"'Запрос отменён'",
+"'Request cancelled'"
+],
+[
+"'Получен отказ'",
+"'Request refused'"
+],
+[
+"'Ответ получен'",
+"'Reply received'"
+],
+[
+"'Запрос отправлен'",
+"'Request sent'"
+],
+[
+"'Готов к отправке'",
+"'Ready to send'"
+],
+[
+"'Черновик'",
+"'Draft'"
+],
+[
+"'Поиск не выполнен из-за ошибки'",
+"'Search failed'"
+],
+[
+"'Источник недоступен'",
+"'Source unavailable'"
+],
+[
+"'Проверено частично'",
+"'Partly checked'"
+],
+[
+"'В проверенном участке не найдено'",
+"'Not found within the checked scope'"
+],
+[
+"'Найдено'",
+"'Found'"
+],
+[
+"'Поиск отложен'",
+"'Search paused'"
+],
+[
+"'Получен ответ'",
+"'Reply received'"
+],
+[
+"'Запрос готовится'",
+"'Preparing request'"
+],
+[
+"'Запрос подготовлен'",
+"'Request prepared'"
+],
+[
+"'Ждём ответ'",
+"'Awaiting reply'"
+],
+[
+"'На проверке'",
+"'Under review'"
+],
+[
+"'Нужны условия для поиска'",
+"'Requirements not met'"
+],
+[
+"'Поиск идёт'",
+"'Search in progress'"
+],
+[
+"'Готово к поиску'",
+"'Ready to search'"
+],
+[
+"'В очереди'",
+"'Queued'"
+],
+[
 "'Документы к этой паре не привязаны.'",
 "'Documents have not been assigned to this pair.'"
 ],
@@ -662,14 +818,6 @@
 [
 "part('pro', 'за', m[1]) + (m[2] ? part('con', 'против', m[2]) : '') : part('', 'основание', t)",
 "part('pro', 'for', m[1]) + (m[2] ? part('con', 'against', m[2]) : '') : part('', 'basis', t)"
-],
-[
-"<b>Ищем сейчас:</b>",
-"<b>Searching now:</b>"
-],
-[
-"' Следующий шаг — '",
-"' Next step — '"
 ],
 [
 "{ x: 'версии исключают друг друга', c: 'версии совместимы' }",

@@ -16,7 +16,7 @@ import sys
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from . import __version__, audit, site
+from . import __version__, audit, person_search, site
 from .store import Case, KinError
 
 MANIFEST = ".kin-publish.json"
@@ -43,11 +43,13 @@ def _files(root: Path) -> list[Path]:
 def input_digest(case: Case, profile: str) -> str:
     """Отпечаток входов, а не разрешение на возврат произвольной старой копии.
 
-Любая правка входов запрещает автоматический откат. Журнал и производные
-сборки исключены: сама публикация не должна менять отпечаток.
+Любая правка входов запрещает автоматический откат. Сырой журнал и производные
+сборки исключены: сама публикация не должна менять отпечаток. Учитывается стабильный
+признак действительности обязательного ревью принятых H, зависящий от журнала.
 """
     digest = hashlib.sha256()
     digest.update(json.dumps([str(case.root), profile, __version__]).encode())
+    digest.update(json.dumps(person_search.review_inputs(case), sort_keys=True).encode())
     paths = [case.root / "case.json"]
     for name in ("registry", "sources", "stories", "theme", "drafts/_accepted"):
         root = case.root / name
@@ -179,7 +181,8 @@ def publish(case: Case, profile: str, target: Path, *, dry_run: bool = False) ->
         owned = set(old["files"])
         try:
             digest = input_digest(case, profile)
-        except (OSError, KinError):
+        except Exception:
+            # Неизвестный формат/декодирование новых входов ревью — тоже неясная актуальность.
             if not dry_run and target.exists():
                 _withdraw(target, previous)
                 print("Старая публикация закрыта: не удалось проверить актуальность входов.", file=sys.stderr)
@@ -259,7 +262,7 @@ def publish(case: Case, profile: str, target: Path, *, dry_run: bool = False) ->
             if not dry_run and target.exists():
                 try:
                     unchanged = input_digest(case, profile) == digest
-                except (OSError, KinError):
+                except Exception:
                     unchanged = False
                 if not unchanged:
                     _withdraw(target, previous)

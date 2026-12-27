@@ -12,7 +12,7 @@ import json
 import re
 from pathlib import Path
 
-from . import edtf
+from . import edtf, person_search
 from .store import SCHEMA_VERSION, Case, KinError, now_iso, split_ids, split_list
 
 PROFILES = ("private", "public")
@@ -146,6 +146,12 @@ def build(case: Case, profile: str) -> dict:
             if h["status"] in ("open", "testing") and all(vis(p) for p in split_ids(h.get("person_ids"))):
                 hypotheses.append({"id": h["hypothesis_id"], "statement": h["statement"], "status": h["status"],
                                    "persons": [case.resolve_person(p) for p in split_ids(h.get("person_ids"))]})
+
+    if not public:
+        searches = person_search.build(case, set(visible), visible_claims)
+        for p in persons:
+            if p["id"] in searches:
+                p["search"] = searches[p["id"]]
 
     root, root_offset = _visible_root(case, visible)
     return {
