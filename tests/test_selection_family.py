@@ -245,6 +245,16 @@ class TestSelectionFamily(FamilyFixture):
                 self.assertIsNotNone(result)
                 self.assertEqual({k:result[k] for k in ('under','near','overlap')},
                                  {'under':0,'near':0,'overlap':0},result)
+        # A background tab may deliver an old first RAF timestamp and then pause frames.
+        # The requested initial mode must already be fully drawn without waiting for that RAF.
+        page=self.case/'delayed-frame.html'
+        stalled="let oneFrame=false;window.requestAnimationFrame=cb=>{if(!oneFrame){oneFrame=true;setTimeout(()=>cb(-100),10);}return 0;};\n"
+        page.write_text(site.WEB.joinpath('index.html').read_text(encoding='utf-8').replace(
+            "fetch('tree.json'",stalled+"fetch('tree.json'",1),encoding='utf-8')
+        result=site.layout_probe(out,'check=1&all=1&mode=conf#'+self.ids['target'],page)
+        self.assertIsNotNone(result)
+        self.assertEqual({k:result[k] for k in ('under','near','overlap')},
+                         {'under':0,'near':0,'overlap':0},result)
 
     def test_public_and_private_denials_never_reappear_through_selection(self):
         Case(self.case).update(self.ids['spouse'], {'publication':'deny'}, 'Test Author')
