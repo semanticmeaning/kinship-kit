@@ -69,7 +69,9 @@ class TestDocumentDiagnostics(fixtures.DocumentFixture):
         self.kin('update', self.c1, 'contradicting_artifact_ids=' + other)
         rel = json.loads(self.kin('rel', 'add', self.p, 'sibling-of', self.q, '--sources', self.book,
                                   '--claims', self.c1, '--status', 'single-source', '--json').stdout)['relationship_id']
-        (self.case / Case(self.case).index('artifacts')[other]['file']).unlink()
+        missing = self.case / Case(self.case).index('artifacts')[other]['file']
+        missing.chmod(0o644)  # источники неизменяемы; Windows не удаляет read-only файл
+        missing.unlink()
         report = self.report()
         self.assertEqual(self.pair(report, self.c1, other)['source_roles'], ['contradicting'])
         self.assertEqual(self.pair(report, self.c1, other)['reasons'], ['source-file-missing'])
