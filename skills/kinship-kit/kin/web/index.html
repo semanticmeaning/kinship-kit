@@ -1428,8 +1428,8 @@ function avaStyle(id) {
   return ` photo" style="background-image:url('${pr[0]}');background-size:${W * k}px ${H * k}px;background-position:${12 - cx * k}px ${12 - cy * k}px`;
 }
 function cardHTML(p) {
-  const line = p.line && LN.get(p.line);
-  const flag = line && line.focus.includes(p.id) ? `<span class="flag">${esc(line.state)}</span>` : '';
+  const flagText = personSearchLabel(p);
+  const flag = flagText ? `<span class="flag">${esc(flagText)}</span>` : '';
   const ava = `<span class="ava${avaStyle(p.id)}"><i></i></span>`;
   if (p.pot) return `<span class="tagl">${p.role}</span>`;
   if (p.hidden) return `${flag}${ava}<div class="nm">Живой человек</div>`;
@@ -1840,6 +1840,33 @@ function artLine(aid) {
   const ref = [a.repo, a.ref].filter(Boolean).join(', ');
   return `<div class="src"><b>${esc(a.title)}</b>${ref ? '<br>' + esc(ref) : ''}${a.date ? ' · ' + esc(a.date) : ''}</div>`;
 }
+const SEARCH_STATE = { queued: 'В очереди', ready: 'Готово к поиску', working: 'Поиск идёт', blocked: 'Нужны условия для поиска',
+  review: 'На проверке', waiting: 'Ждём ответ', 'request-ready': 'Запрос подготовлен', 'request-draft': 'Запрос готовится',
+  materials: 'Получен ответ', paused: 'Поиск отложен' };
+const SEARCH_RESULT = { found: 'Найдено', 'not-found': 'В проверенном участке не найдено', partial: 'Проверено частично',
+  blocked: 'Источник недоступен', error: 'Поиск не выполнен из-за ошибки' };
+const REQUEST_STATE = { draft: 'Черновик', ready: 'Готов к отправке', sent: 'Запрос отправлен', answered: 'Ответ получен',
+  refused: 'Получен отказ', cancelled: 'Запрос отменён' };
+function personSearchLabel(p) {
+  const tasks = p.search?.active || [];
+  return tasks.length > 1 ? 'Задач: ' + tasks.length : tasks.length ? SEARCH_STATE[tasks[0].state] || '' : '';
+}
+function personSearchHTML(p) {
+  if (!p.search) return '';
+  const field = (label, text) => text ? `<div class="pf"><span><b>${label}:</b> ${esc(text)}</span></div>` : '';
+  const check = (s, standalone = false) => `<div class="pf"><span><b>${esc(SEARCH_RESULT[s.result] || s.result)}</b> · ${esc(s.source)}${s.period ? ' · ' + esc(s.period) : ''}${s.date ? ' · ' + esc(s.date) : ''}
+    ${s.query ? '<br>' + esc(s.query) : ''}${s.source_limits ? '<br>' + esc(s.source_limits) : ''}</span></div>` +
+    field('Можно заключить', s.allowed_conclusions) + field('Нельзя заключать', s.disallowed_conclusions) + field('Когда повторить', s.repeat_when) + (standalone ? field('Следующий шаг', s.next_step) : '');
+  const task = (t, active) => `<div class="ph"><div class="hh"><span>${esc(t.goal)}</span><small>${esc(active ? SEARCH_STATE[t.state] || '' : t.resolved ? 'Версия стала фактом' : t.status === 'completed' ? 'Завершено' : 'Поиск закрыт без находки')}</small></div><div class="pb">
+    ${t.rejected && active ? '<div class="what">Версия отвергнута. Нужен следующий поиск.</div>' : ''}
+    ${field('Где проверяем', t.sources_to_check)}${field('Ограничения', t.constraints)}${t.checks.map(s => check(s)).join('')}
+    ${t.requests.map(q => `<div class="pf"><span><b>${esc(REQUEST_STATE[q.status] || '')}</b> · ${esc(q.recipient)}<br>${esc(q.subject)}${q.due_date && q.status === 'sent' ? '<br>' + 'Срок ответа: ' + esc(q.due_date) : ''}</span></div>`).join('')}
+    ${active ? field('Следующий шаг', t.next_step || 'Следующий шаг не указан.') : field('Результат', t.close_reason) + (!t.resolved ? field('Следующий шаг', t.next_step) : '')}${field('Условие возврата', t.reopen_conditions)}</div></div>`;
+  const current = p.search.active.map(t => task(t, true)).join('');
+  const history = p.search.history.map(t => task(t, false)).join('') + p.search.checked.map(s => check(s, true)).join('');
+  return (current ? psec('person-search', PI.route, 'Текущие поиски', p.search.active.length, current) : '') +
+    (history ? psec('person-search-history', PI.route, 'Что уже проверено', '', history) : '');
+}
 function searchHTML() {
   const open = S.mode === 'conf' ? [] : D.claims.filter(c => c.lv === 'hyp' || c.lv === 'open');
   const row = c => { const go = c.subj.find(x => P.has(x)) || ''; return `<div class="pv"${go ? ` role="button" tabindex="0" data-go="${go}"` : ''}>${dot('dq')}<span class="t">${esc(c.text)}</span><span class="ics">${docIcons(c.id, c.text, c.docs, c.arts)}</span>${c.next ? `<span class="meta lneed"><b>Нужно:</b> ${esc(c.next)}</span>` : ''}</div>`; };
@@ -1848,12 +1875,14 @@ function searchHTML() {
   const note = t => { const long = t.length > 240; return `<div class="lnote${long ? ' long' : ''}"><span class="tx">${esc(t)}</span>${long ? ' <button class="more" data-more>полностью</button>' : ''}</div>`; };
   const out = [];
   for (const l of D.lines) {
-    const hs = open.filter(c => c.line === l.id), who = l.focus.filter(id => P.has(id) && !SLOT_HIDE(id));
+    const hs = open.filter(c => c.line === l.id), who = D.persons.filter(p => p.line === l.id && p.search?.active.length && !SLOT_HIDE(p.id)).map(p => p.id);
     const pill = `<span class="lpill${/ждём/.test(l.state) ? ' wait' : ''}">${esc(l.state)}</span>`;
     const icon = PI.route.replace('<svg ', `<svg style="color:${esc(l.color)}" `);
-    const people = who.map(id => `<div class="pr"><button class="plink" data-go="${id}">${esc(pname(id))}</button><span class="yrs">${esc(shortYrs(P.get(id)))}</span><span></span></div>`).join('');
+    const people = who.map(id => `<div class="pr"><button class="plink" data-go="${id}">${esc(pname(id))}</button><span class="yrs">${esc(personSearchLabel(P.get(id)))}</span><span></span></div>`).join('');
     out.push(psec('', icon, esc(l.title), pill, `${grp('Что известно', 0, note(l.where))}${who.length ? grp('Кого ищем', who.length, people) : ''}${hyps(hs)}`));
   }
+  const individual = D.persons.filter(p => p.search?.active.length && !LN.has(p.line));
+  if (individual.length) out.push(psec('', PI.route, 'Индивидуальные поиски', individual.length, individual.map(p => `<div class="pr">${plink(p.id)}<span class="yrs">${esc(personSearchLabel(p))}</span><span></span></div>`).join('')));
   const rest = open.filter(c => !c.line);
   if (rest.length) out.push(psec('', PI.q, 'Прочее', rest.length, hyps(rest)));
   if (S.showRej) { const rej = D.claims.filter(c => c.lv === 'rejected');
@@ -2013,10 +2042,9 @@ function pairDocumentMessage(binding, docs) {
   return binding === 'missing' ? 'Документы к этой паре не привязаны.' : binding === 'explicit' && !viewable(docs || []).length ? 'Нет доступных документов для этой пары.' : '';
 }
 function researchPane(p, d) {
-  const line = p.line && LN.get(p.line), isFocus = line && line.focus.includes(p.id) && /ищем/.test(line.state);
+  const line = p.line && LN.get(p.line);
   const QO = ['parents', 'identity', 'origin', 'birth', 'sibs', 'kids', 'marr', 'death', 'kin', 'other'], qList = [...d.Q.values()].sort((x, y) => QO.indexOf(x.id.slice(2)) - QO.indexOf(y.id.slice(2)));
-  const firstNext = qList.flatMap(q => q.vs).map(v => v.next).find(Boolean);
-  const now = isFocus ? `<div class="pnow"><b>Ищем сейчас:</b> ${esc(line.title)}.${firstNext ? ' Следующий шаг — ' + esc(firstNext) : ''}</div>` : '';
+  const now = personSearchHTML(p);
   const vHTML = v => { const ttl = v.go ? `<button class="plink" data-go="${v.go}" style="text-align:left">${esc(v.text)}</button>` : esc(v.text); const why = v.why && v.why !== v.text ? whyHTML(v.why) : '';
     const missing = pairDocumentMessage(v.pairBinding, v.docs);
     const pairNeed = v.pairBinding && v.next ? `<div class="meta lneed"><b>Нужно:</b> ${esc(v.next)}</div>` : '';
