@@ -15,7 +15,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from . import __version__, edtf, feedback, site
+from . import __version__, document_links, edtf, feedback, site
 from .store import Case, split_ids
 
 FAMILY_KINDS = {"family-oral", "family-tree", "letter", "photo"}
@@ -307,6 +307,7 @@ def _versions(case: Case, visible: set) -> dict:
 
 def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, str]]]:
     """(tree.json, [(файл источника, путь в сайте)]). pub — результат publish.build (уже отфильтрован)."""
+    links = document_links.load(case)
     public = profile == "public"
     lang = case.config.get("language", "ru")
     reg_persons = case.index("persons")
@@ -339,8 +340,8 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
     def has_doc(arts):
         return any(a in sources and not fam_src(a) for a in arts)
 
-    def docs_for(arts):
-        return [{"a": a, "f": files_of[a]} for a in arts if a in files_of]
+    def docs_for(arts, item, inherited=()):
+        return document_links.for_artifacts(files_of, links, arts, item, inherited)
 
     # --- утверждения
     claims, by_person = {}, defaultdict(list)
@@ -352,7 +353,7 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
         claims[c["id"]] = {"id": c["id"], "text": c["statement"], "type": c["type"], "st": st, "lv": lv, "subj": c["subjects"],
                            "next": "" if public else reg_claims.get(c["id"], {}).get("next_action", ""),  # планы — не для публики
                            "why": c.get("rationale", ""),
-                           "arts": arts, "docs": docs_for(arts)}
+                           "arts": arts, "docs": docs_for(arts, c["id"])}
         for s in c["subjects"]:
             by_person[s].append(c["id"])
 
@@ -385,7 +386,7 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
               "research" if st in ("hypothesis", "contradicted", "unresolved") or cand(r["a"]) or cand(r["b"]) else
               "family" if not has_doc(arts) else "doc2" if st in ("corroborated", "strongly-corroborated") else "doc1")
         e = {"id": r["id"], "a": r["a"], "b": r["b"], "t": t, "lv": lv, "st": st, "claims": r["claims"], "arts": arts,
-             "why": r.get("rationale", ""), "docs": docs_for(arts)}
+             "why": r.get("rationale", ""), "docs": docs_for(arts, r["id"], r["claims"])}
         if lv in ("research", "rejected"):
             e["need"] = need_for(r["claims"], r["a"], r["b"])
         if lv == "rejected":

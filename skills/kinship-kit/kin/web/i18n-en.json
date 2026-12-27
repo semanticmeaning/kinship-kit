@@ -1,5 +1,17 @@
 [
 [
+"'Страница PDF: '",
+"'PDF page: '"
+],
+[
+"'Страница PDF не указана'",
+"'PDF page not specified'"
+],
+[
+"Локатор: ${esc(g.locator)}",
+"Locator: ${esc(g.locator)}"
+],
+[
 "<html lang=\"ru\">",
 "<html lang=\"en\">"
 ],
@@ -304,8 +316,8 @@
 "<div class=\"other\">File ${esc(g.f)}<a href=\"${url}\" download>Download</a></div>"
 ],
 [
-" · страница ${gi + 1} из ${G.length}",
-" · page ${gi + 1} of ${G.length}"
+" · документ ${gi + 1} из ${G.length}",
+" · document ${gi + 1} of ${G.length}"
 ],
 [
 ">открыть PDF в новой вкладке</a>",
