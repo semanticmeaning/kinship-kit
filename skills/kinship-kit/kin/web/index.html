@@ -772,13 +772,18 @@ fetch('tree.json', { cache: 'no-store' }).then(r => r.json()).then(d => { d.pers
 });
 
 // К4 (30.11.2026): круг в связях «родитель» (человек — свой предок) вешал раскладку — находим и скрываем самое слабое звено
+function relationRole(e, id) {
+  if (e.rel === 'uncle-of') return e.a === id ? 'племянник / племянница' : 'дядя';
+  return T_NAME[e.t];
+}
 function breakParentCycles() {
   const RANK = { pot: -1, research: 0, hyp: 0, open: 0, family: 1, doc1: 2, doc2: 3 };
   for (let guard = 0; guard < 50; guard++) {
     const kids = new Map();
     for (const e of E) if (e.t === 'parent' && !e.hide && e.lv !== 'rejected') { if (!kids.has(e.a)) kids.set(e.a, []); kids.get(e.a).push(e); }
     const color = new Map(); let cyc = null;
-    for (const s of kids.keys()) {
+    for (const list of kids.values()) list.sort((a, b) => a.b.localeCompare(b.b) || a.id.localeCompare(b.id));
+    for (const s of [...kids.keys()].sort()) {
       if (cyc || color.has(s)) continue;
       const st = [[s, 0]], path = []; color.set(s, 1);
       while (st.length && !cyc) {
@@ -795,6 +800,140 @@ function breakParentCycles() {
     console.warn('Круг в связях «родитель»:', cyc.map(e => e.a + '→' + e.b).join(', '), '— скрыта', weak.id);
   }
 }
+function derivedEdge(edge, sources, why) {
+  const values = key => [...new Set(sources.flatMap(e => e[key] || []))].sort();
+  const docs = new Map(sources.flatMap(e => e.docs || []).map(doc => [JSON.stringify(doc), doc]));
+  return { ...edge, syn: true, why, derivedFrom: [...new Set(sources.flatMap(e => e.derivedFrom || [e.id]))].sort(),
+    claims: values('claims'), arts: values('arts'),
+    docs: [...docs.keys()].sort().map(key => docs.get(key)) };
+}
+
+function buildParentPaths(confirmed = false) {
+  const available = e => allowed(P.get(e.a)) && allowed(P.get(e.b)) && !e.hide && e.lv !== 'rejected' && (!confirmed || CONF_LV.has(e.lv));
+  const par = new Map();
+  const addParent = e => {
+    if (!par.has(e.b)) par.set(e.b, []);
+    par.get(e.b).push(e);
+  };
+  for (const e of E) if (e.t === 'parent' && available(e)) addParent(e);
+  const parents = id => [...new Set((par.get(id) || []).map(e => e.a))].sort();
+  const common = (a, b) => parents(a).find(id => parents(b).includes(id));
+  const addPot = (id, gen, role, anchor, sex = 'U') => {
+    const p = { id, pot: true, anchor, sex, gen, name: '', role, cand: 'potential',
+      line: null, fam: null, docs: 0, nameOk: false, direct: false, arts: [], claims: [] };
+    P.set(id, p); D.persons.push(p);
+  };
+  const path = (a, b, sources, why) => {
+    const supportLv = sources.every(e => CONF_LV.has(e.lv)) ? 'family' : 'research';
+    const edge = derivedEdge({ id: 'POTP-' + a + '-' + b, a, b, t: 'parent', lv: 'pot', supportLv }, sources, why);
+    E.push(edge);
+    addParent(edge);
+  };
+
+  const collateral = E.filter(e => ['sibling', 'cousin', 'kinship'].includes(e.t))
+    .sort((a, b) => a.id.localeCompare(b.id) || a.a.localeCompare(b.a) || a.b.localeCompare(b.b));
+  const live = collateral.filter(e => !e.slotOff && available(e));
+  for (const e of collateral) e.hide = true;
+  const siblings = new Map();
+  for (const e of live) {
+    if (e.t !== 'sibling' || P.get(e.a).gen !== P.get(e.b).gen) continue;
+    const parent = common(e.a, e.b);
+    if (parent) { e.parentPath = [parent]; continue; }
+    // Разные сообщения сами по себе не устанавливают одного общего родителя.
+    const key = e.claims?.length === 1 ? e.claims[0] + '-' + e.a + '-' + e.lv : e.id;
+    if (!siblings.has(key)) siblings.set(key, []);
+    siblings.get(key).push(e);
+  }
+
+  const buildMissing = (proposals) => {
+    // Собираем все заявки до заполнения мест, чтобы порядок рёбер не решал, какая версия победит.
+    const proposed = new Map();
+    for (const { kids } of proposals) for (const id of kids) proposed.set(id, (proposed.get(id) || 0) + 1);
+    for (const { e, kids, group, branches, gen } of proposals) {
+      if (kids.some(id => proposed.get(id) > 1 || parents(id).length > 1)) continue;
+      if (group && !CONF_LV.has(e.lv) && kids.some(id => parents(id).length)) continue;
+      if (group && kids.some(id => parents(id).some(p => P.get(p).gen !== gen))) continue;
+      const id = 'POT-COMMON-' + e.id + '-' + kids.join('-');
+      const why = group ? 'Общее родительское место следует из сообщения о братстве или сестринстве. Личность и пол общего родителя не установлены.'
+        : 'Пустые места показывают возможную цепочку названного родства. Личности промежуточных родственников и сторона родства остаются открыты.';
+      const route = [id];
+      addPot(id, gen, group ? 'общий родитель' : 'общий предок', kids);
+      for (const kid of kids) {
+        if (branches.includes(kid)) {
+          const via = 'POT-BRANCH-' + e.id + '-' + kid;
+          addPot(via, gen + 1, 'родитель по этой линии', [kid]);
+          path(id, via, [e], why);
+          path(via, kid, [e], why);
+          route.push(via);
+        } else {
+          path(id, kid, group ? group.filter(f => f.a === kid || f.b === kid) : [e], why);
+        }
+      }
+      for (const relation of group || [e]) relation.parentPath = route;
+    }
+  };
+  buildMissing([...siblings.values()].map(group => {
+    const kids = [...new Set(group.flatMap(e => [e.a, e.b]))].sort();
+    return { e: group[0], kids, group, branches: [], gen: P.get(kids[0]).gen - 1 };
+  }));
+
+  const proposals = [];
+  for (const e of live) {
+    const a = P.get(e.a), b = P.get(e.b);
+    if (e.t === 'cousin' && a.gen === b.gen) {
+      for (const pa of parents(a.id)) for (const pb of parents(b.id)) {
+        const ancestor = pa !== pb && common(pa, pb);
+        if (ancestor && !e.parentPath) e.parentPath = [pa, pb, ancestor];
+      }
+      if (!e.parentPath) proposals.push({ e, kids: [a.id, b.id], branches: [a.id, b.id], gen: a.gen - 2 });
+    } else if (e.rel === 'uncle-of' && a.gen + 1 === b.gen) {
+      for (const parent of parents(b.id)) {
+        const ancestor = common(a.id, parent);
+        if (ancestor && !e.parentPath) e.parentPath = [parent, ancestor];
+      }
+      if (!e.parentPath) proposals.push({ e, kids: [a.id, b.id], branches: [b.id], gen: a.gen - 1 });
+    }
+  }
+  buildMissing(proposals);
+
+  // Общая карточка объединяет только места на схеме. Родство построено выше по источникам.
+  const unspecified = new Map();
+  for (const [kid, es] of [...par].sort(([a], [b]) => a.localeCompare(b))) {
+    if (parents(kid).length !== 1) continue;
+    const pid = es[0].a;
+    if (P.get(pid).pot || es.some(e => e.syn)) continue;
+    if (!unspecified.has(pid)) unspecified.set(pid, new Map());
+    unspecified.get(pid).set(kid, es);
+  }
+  for (const [pid, children] of [...unspecified].sort(([a], [b]) => a.localeCompare(b))) {
+    const p = P.get(pid), id = 'POT-SECOND-SLOTS-' + pid;
+    const slots = [...children.keys()].map(kid => ({ id: 'POT-SECOND-' + kid, kid }));
+    const grouped = slots.length > 1;
+    const sex = grouped ? 'U' : p.sex === 'M' ? 'F' : p.sex === 'F' ? 'M' : 'U';
+    const role = grouped ? 'вторые родители' : sex === 'F' ? 'мать' : sex === 'M' ? 'отец' : 'родитель';
+    addPot(id, p.gen, role, slots.map(s => s.kid), sex);
+    P.get(id).parentSlots = slots;
+    const why = 'Личность второго родителя не установлена. У разных детей это может быть один и тот же родитель или разные родители.';
+    E.push(derivedEdge({ id: 'POTS-' + id, a: pid, b: id, t: 'spouse', lv: 'pot' }, [...children.values()].flat(), why));
+    for (const slot of slots) {
+      const es = children.get(slot.kid);
+      E.push(derivedEdge({ id: 'POTP-' + slot.kid, a: id, b: slot.kid, t: 'parent', lv: 'pot',
+        parentSlot: slot.id, supportLv: es.some(e => CONF_LV.has(e.lv)) ? 'family' : 'research' }, es, why));
+    }
+  }
+}
+let sourcePersons, sourceEdges;
+function rebuildParentPaths() {
+  D.persons = sourcePersons.slice();
+  P = new Map(D.persons.map(p => [p.id, p]));
+  E = D.edges = sourceEdges.map(e => ({ ...e }));
+  breakParentCycles();
+  buildParentPaths(S.mode === 'conf');
+  nb = new Map(D.persons.map(p => [p.id, []]));
+  for (const e of E) { nb.get(e.a)?.push(e); nb.get(e.b)?.push(e); }
+  const gs = D.persons.map(p => p.gen);
+  minGen = Math.min(...gs); maxGen = Math.max(...gs);
+}
 function init(data) {
   D = data; ALIASES = D.meta.aliases || []; P = new Map(D.persons.map(p => [p.id, p])); E = D.edges;
   if (D.meta.title) document.title = D.meta.title;
@@ -802,57 +941,27 @@ function init(data) {
   const otherLang = PAGE_LANG === 'ru' ? 'en' : 'ru', goLang = () => location.href = 'index.' + otherLang + '.html' + location.hash;
   $('langtog').onclick = () => { try { localStorage.setItem('kin-lang', otherLang); } catch (e) {} goLang(); };
   try { if (/(^|\/)(index\.html)?$/.test(location.pathname) && localStorage.getItem('kin-lang') === otherLang) { goLang(); return; } } catch (e) {}
-  for (const g of VG_CFG) { const syn = o => ({ claims: [], arts: [], docs: [], syn: true, ...o }), mem = g.versions.flat(), kids = new Set();
-    if (g.pot) { const q = { id: g.pot.id, pot: true, anchor: [g.pot.of], sex: g.pot.sex, gen: P.get(g.pot.of).gen, name: '', role: g.pot.role, cand: 'potential', line: null, fam: null, docs: 0, nameOk: false, direct: false, arts: [], claims: [] }; D.persons.push(q); P.set(q.id, q);
-      E.push(syn({ id: 'POTS-' + g.pot.of, a: g.pot.of, b: g.pot.id, t: 'spouse', lv: 'pot' })); }
-    for (const e of E) { if (e.t === 'parent' && g.slot.includes(e.a)) kids.add(e.b); if (e.t === 'sibling' && (g.slot.includes(e.a) || g.slot.includes(e.b))) e.slotOff = true; }
-    for (const k of kids) for (const m of mem) E.push(syn({ id: 'VG-' + m + '-' + k, a: m, b: k, t: 'parent', lv: 'research' })); }
-  // братья/сёстры: общие родители есть — связь видна по линии от них; родители есть у одного — второй подключается к ним гипотезой;
-  // нет ни у кого — над группой пара потенциальных родителей (как Б4)
-  { const live = E.filter(e => e.lv !== 'rejected'), par = new Map(), none = [];
-    for (const e of live) if (e.t === 'parent') { if (!par.has(e.b)) par.set(e.b, new Set()); par.get(e.b).add(e.a); }
-    const syn = o => ({ claims: [], arts: [], docs: [], syn: true, ...o });
-    for (const e of live) {
-      if (e.slotOff) continue;
-      if (e.t === 'sibling' && P.get(e.a).gen !== P.get(e.b).gen) { e.hide = true; continue; }  // «брат» в другом колене — ошибка записи (например, отец записан среди братьев)
-      if (e.t !== 'sibling') continue;
-      const pa = par.get(e.a) || new Set(), pb = par.get(e.b) || new Set();
-      if ([...pa].some(x => pb.has(x))) { e.hide = true; continue; }
-      const link = (from, to) => { from.forEach(p => E.push(syn({ id: 'SIBP-' + p + '-' + to, a: p, b: to, t: 'parent', lv: e.lv }))); par.set(to, new Set(from)); e.hide = true; };
-      if (pa.size && !pb.size) { link(pa, e.b); continue; }
-      if (pb.size && !pa.size) { link(pb, e.a); continue; }
-      if (!pa.size && !pb.size) { none.push(e); e.hide = true; }
+  for (const g of VG_CFG) {
+    const mem = g.versions.flat(), kids = new Map();
+    for (const e of E) {
+      if (e.t === 'parent' && e.lv !== 'rejected' && g.slot.includes(e.a)) {
+        if (!kids.has(e.b)) kids.set(e.b, []);
+        kids.get(e.b).push(e);
+      }
+      if (e.t === 'sibling' && (g.slot.includes(e.a) || g.slot.includes(e.b))) e.slotOff = true;
     }
-    const grp = new Map(), find = x => grp.get(x) === x ? x : (grp.set(x, find(grp.get(x))), grp.get(x));
-    for (const e of none) for (const x of [e.a, e.b]) if (!grp.has(x)) grp.set(x, x);
-    for (const e of none) grp.set(find(e.a), find(e.b));
-    const groups = new Map(); for (const x of grp.keys()) { const r = find(x); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(x); }
-    const LVR = ['doc2', 'doc1', 'family', 'research'];
-    for (const [r, kids] of groups) {
-      const g = P.get(kids[0]).gen - 1, fa = 'POTF-' + r, mo = 'POTM-' + r;
-      for (const [id, sex, role] of [[fa, 'M', 'отец'], [mo, 'F', 'мать']]) { const q = { id, pot: true, anchor: kids, sex, gen: g, name: '', role, cand: 'potential', line: null, fam: null, docs: 0, nameOk: false, direct: false, arts: [], claims: [] }; D.persons.push(q); P.set(id, q); }
-      E.push(syn({ id: 'POTS-' + r, a: fa, b: mo, t: 'spouse', lv: 'pot' }));
-      for (const k of kids) { const lv = none.filter(e => e.a === k || e.b === k).map(e => e.lv).sort((a, b) => LVR.indexOf(a) - LVR.indexOf(b))[0];
-        for (const p of [fa, mo]) E.push(syn({ id: 'POTP-' + p + '-' + k, a: p, b: k, t: 'parent', lv })); }
-    } }
-  // «родство» с известной степенью — через пары родителей, как «родители — дети».
-  // известен один родитель: второй ставится гипотезой — супруг(а) родителя, если он один, иначе потенциальная карточка «мать / отец»
-  { const live = E.filter(e => e.lv !== 'rejected'), par = new Map(), sp = new Map(), one = new Map();
-    for (const e of live) if (e.t === 'parent') { if (!par.has(e.b)) par.set(e.b, []); par.get(e.b).push(e.a); }
-    for (const e of live) if (e.t === 'spouse') for (const [x, y] of [[e.a, e.b], [e.b, e.a]]) { if (!sp.has(x)) sp.set(x, []); sp.get(x).push(y); }
-    for (const [k, ps] of par) if (ps.length === 1) { if (!one.has(ps[0])) one.set(ps[0], []); one.get(ps[0]).push(k); }
-    const syn = o => ({ claims: [], arts: [], docs: [], syn: true, ...o });
-    for (let [pid, kids] of one) {
-      const p = P.get(pid); let opp = (sp.get(pid) || []).filter(x => P.get(x).sex !== p.sex);
-      if (opp.length > 1) { const withKids = new Set(); for (const ps of par.values()) if (ps.length === 2 && ps.includes(pid)) withKids.add(ps.find(x => x !== pid)); const free = opp.filter(x => !withKids.has(x)); if (free.length === 1) opp = free; }
-      if (opp.length === 1) { kids.forEach(k => E.push(syn({ id: 'HYP-' + k, a: opp[0], b: k, t: 'parent', lv: 'research' }))); continue; }
-      const id = 'POT-' + pid, sex = p.sex === 'M' ? 'F' : p.sex === 'F' ? 'M' : 'U';
-      const q = { id, pot: true, anchor: [pid], kids: [...kids], sex, gen: p.gen, name: '', role: sex === 'F' ? 'мать' : sex === 'M' ? 'отец' : 'родитель', cand: 'potential', line: null, fam: null, docs: 0, nameOk: false, direct: false, arts: [], claims: [] };
-      D.persons.push(q); P.set(id, q);
-      E.push(syn({ id: 'POTS-' + pid, a: pid, b: id, t: 'spouse', lv: 'pot' }));
-      kids.forEach(k => E.push(syn({ id: 'POTP-' + k, a: id, b: k, t: 'parent', lv: 'pot' })));
-    } }
-  breakParentCycles();
+    if (g.pot) {
+      const q = { id: g.pot.id, pot: true, anchor: [g.pot.of], sex: g.pot.sex, gen: P.get(g.pot.of).gen, name: '', role: g.pot.role, cand: 'potential', line: null, fam: null, docs: 0, nameOk: false, direct: false, arts: [], claims: [] };
+      D.persons.push(q); P.set(q.id, q);
+      E.push(derivedEdge({ id: 'POTS-' + g.pot.of, a: g.pot.of, b: g.pot.id, t: 'spouse', lv: 'pot' },
+        [...kids.values()].flat(), 'Пустое место второго родителя задано в настройке версий.'));
+    }
+    for (const [k, sources] of kids) for (const m of mem) E.push(derivedEdge(
+      { id: 'VG-' + m + '-' + k, a: m, b: k, t: 'parent', lv: 'research' },
+      sources, 'Связь с ребёнком показана для версии родительского места.'));
+  }
+  sourcePersons = D.persons.slice(); sourceEdges = E.slice();
+  rebuildParentPaths();
   (D.families || []).forEach(f => { FAMCOL[f.key] = f.color; });
   D.claims.forEach(c => { c.q = norm([c.text, c.next].join(' ')); });
   CL = new Map(D.claims.map(c => [c.id, c])); LN = new Map(D.lines.map(l => [l.id, l]));
@@ -894,7 +1003,7 @@ function init(data) {
     const touched = new Set(); for (const el of document.querySelectorAll('#edges [class*="p-"], #edges-top [class*="p-"]')) for (const c of el.classList) if (c.startsWith('p-')) touched.add(c.slice(2)); else if (c.startsWith('via-')) touched.add(c.slice(4));
     const lonely = [...LAY.pos.keys()].filter(id => !touched.has(id)).map(id => [id, P.get(id).cand, P.get(id).name.slice(0, 30)]);
     const mixed = []; { const fam = new Map(); for (const e of LAY.ve) if (e.t === 'parent') { const k = e.b; if (!fam.has(k)) fam.set(k, []); fam.get(k).push(e); }
-      const byPs = new Map(); for (const [k, es] of fam) { const key = es.map(e => e.a).sort().join('+'); if (!byPs.has(key)) byPs.set(key, new Set()); byPs.get(key).add(es.map(e => e.lv).sort((a, b) => LV_ORDER.indexOf(a) - LV_ORDER.indexOf(b))[0]); }
+      const byPs = new Map(); for (const [k, es] of fam) { const key = es.map(e => e.a).sort().join('+'); if (!byPs.has(key)) byPs.set(key, new Set()); byPs.get(key).add(parentDropLevel(es)); }
       for (const [k, v] of byPs) if (v.size > 1) mixed.push([k, [...v]]); }
     const pre = document.createElement('pre'); pre.id = 'chk';
     const idLoose = LAY.ve.filter(e => e.t === 'identity' && !(LAY.FR.get(e.a) && LAY.FR.get(e.a) === LAY.FR.get(e.b))).map(e => [e.id, e.lv, e.a, e.b]);
@@ -935,8 +1044,9 @@ const MODES = [['conf', 'Только подтверждённые'], ['hyp', '�
 const CONFIRMED = new Set(['tree-entry-unverified', 'family-reported', 'identity-probable', 'identity-confirmed']);  // дерево семьи, со слов семьи, личность по документам
 const CONF_LV = new Set(['doc2', 'doc1', 'family']);
 function allowed(p) { if (p.pot) return true; if (SLOT.has(p.id) && S.mode !== 'conf') return false; return S.mode === 'conf' ? CONFIRMED.has(p.cand) : p.cand !== 'unlikely' || S.showRej; }
+function expandsKin(e) { return e.hide ? e.parentPath || (e.t === 'sibling' && !e.slotOff && P.get(e.a).gen === P.get(e.b).gen) : STRUCT.has(e.t); }
 function claimShown(c) { return S.mode === 'conf' ? CONF_LV.has(c.lv) : true; }
-function edgeShown(e) { if (e.cycle) return false; if (e.lv === 'pot') return true; return S.mode === 'conf' ? CONF_LV.has(e.lv) : e.lv !== 'rejected' || S.showRej; }
+function edgeShown(e) { if (e.cycle) return false; if (e.lv === 'pot') return S.mode !== 'conf' || e.supportLv !== 'research'; return S.mode === 'conf' ? CONF_LV.has(e.lv) : e.lv !== 'rejected' || S.showRej; }
 function baseVisibleCore(p) { return p.direct || CAND.has(p.cand); }
 function baseVisible(p) {
   if (!allowed(p)) return false;
@@ -977,15 +1087,15 @@ function computeVisible() {
     for (const id of S.expanded) {
       if (!vis.has(id)) continue;
       for (const e of nb.get(id)) {
-        if (!STRUCT.has(e.t) || e.hide || !edgeShown(e)) continue;
+        if (!expandsKin(e) || !edgeShown(e)) continue;
         const o = other(e, id);
         if (!vis.has(o) && !P.get(o).pot && allowed(P.get(o))) { vis.add(o); grew = true; }
       }
     }
   }
-  for (const p of D.persons) if (p.pot) { const on = p.anchor.some(a => vis.has(a)) && (!p.kids || p.kids.some(k => vis.has(k))); on ? vis.add(p.id) : vis.delete(p.id); }
+  for (const p of D.persons) if (p.pot) { const on = p.anchor.some(a => vis.has(a)) && (!p.kids || p.kids.some(k => vis.has(k))) && nb.get(p.id).some(edgeShown); on ? vis.add(p.id) : vis.delete(p.id); }
   // люди без связей не показываются (?lonely=1 — показать), кроме кандидатов и корня дела: у нового дела схема не пустая
-  if (QS.get('lonely') !== '1') for (const id of [...vis]) if (id !== D.meta.root && P.get(id).cand !== 'candidate' && !nb.get(id).some(e => !e.hide && edgeShown(e))) vis.delete(id);
+  if (QS.get('lonely') !== '1') for (const id of [...vis]) if (id !== D.meta.root && id !== S.sel && P.get(id).cand !== 'candidate' && !nb.get(id).some(e => edgeShown(e))) vis.delete(id);
   for (const id of [...S.expanded]) if (!vis.has(id)) S.expanded.delete(id);
   return vis;
 }
@@ -1012,9 +1122,11 @@ function applyFamFilter(f) {
 }
 function setMode(m) {
   S.mode = m; S.showRej = m === 'rej';
+  rebuildParentPaths();
+  if (S.sel && !P.has(S.sel)) S.sel = null;
   const name = MODES.find(x => x[0] === m)[1];
   $('modetxt').textContent = name; $('modetog').setAttribute('aria-label', `Показ: ${name}. Нажмите, чтобы переключить`);
-  for (const id of [...S.forced]) if (!allowed(P.get(id))) S.forced.delete(id);
+  for (const id of [...S.forced]) if (!P.has(id) || !allowed(P.get(id))) S.forced.delete(id);
   if (S.famFilter) applyFamFilter(S.famFilter);
   renderFams(); renderPanel();
   relayout(S.sel && allowed(P.get(S.sel)) && S.pos.has(S.sel) ? S.sel : D.meta.root);
@@ -1031,7 +1143,7 @@ function renderFams() {
 function refreshCards() { buildCards(); place(1, S.pos); }
 function hiddenCount(id, vis) {
   const s = new Set();
-  for (const e of nb.get(id)) if (STRUCT.has(e.t) && !e.hide && edgeShown(e) && !P.get(other(e, id)).pot && !vis.has(other(e, id)) && allowed(P.get(other(e, id)))) s.add(other(e, id));
+  for (const e of nb.get(id)) if (expandsKin(e) && edgeShown(e) && !P.get(other(e, id)).pot && !vis.has(other(e, id)) && allowed(P.get(other(e, id)))) s.add(other(e, id));
   return s.size;
 }
 
@@ -1039,7 +1151,7 @@ function hiddenCount(id, vis) {
 function layout(vis) {
   const ids = [...vis].sort();
   const gen = id => P.get(id).gen;
-  const ve = E.filter(e => vis.has(e.a) && vis.has(e.b) && edgeShown(e));
+  const ve = E.filter(e => !e.hide && vis.has(e.a) && vis.has(e.b) && edgeShown(e));
   // у ребёнка два родителя без записанного брака: одного пола — версии одного места (рамка), мать и отец — пара рядом (линия к детям — от их связи)
   { const par = new Map(); for (const e of ve) if (e.t === 'parent') { if (!par.has(e.b)) par.set(e.b, []); par.get(e.b).push(e); }
     for (const es of par.values()) {
@@ -1047,7 +1159,7 @@ function layout(vis) {
       const [a, b] = ps;
       if (ve.some(e => (e.t === 'spouse' || e.t === 'identity') && ((e.a === a && e.b === b) || (e.a === b && e.b === a)))) continue;
       const same = P.get(a).sex === P.get(b).sex && P.get(a).sex !== 'U';
-      ve.push({ id: 'SYN-' + a + '-' + b, a, b, t: same ? 'identity' : 'spouse', lv: 'research', syn: true });
+      ve.push(derivedEdge({ id: 'SYN-' + a + '-' + b, a, b, t: same ? 'identity' : 'spouse', lv: 'research' }, es, 'Общая линия построена по родительским связям.'));
     } }
   // блоки: супруги и «возможно, одно лицо» в одном колене стоят рядом
   const parent = new Map(ids.map(i => [i, i]));
@@ -1089,7 +1201,7 @@ function layout(vis) {
     let x = -u.w / 2 + CW / 2;
     u.mem.forEach((m, i) => { x += i ? CW + gaps[i] : 0; unitOf.set(m, u); u['o' + m] = x; });
   }
-  PARS = new Map(); for (const e of ve) if (e.t === 'parent') { if (!PARS.has(e.b)) PARS.set(e.b, new Set()); PARS.get(e.b).add(e.a); }
+  PARS = new Map(); for (const e of ve) if (e.t === 'parent') { if (!PARS.has(e.b)) PARS.set(e.b, new Set()); PARS.get(e.b).add(e.parentSlot || e.a); }
   // кандидат без установленного родства — отдельный блок в рамке гипотезы (рамка → сосед 48 от края рамки)
   const lone = new Set();
   for (const u of units) if (u.mem.length === 1 && P.get(u.mem[0]).cand === 'candidate' && !nb.get(u.mem[0]).some(e => !e.hide && edgeShown(e) && !P.get(other(e, u.mem[0])).pot && allowed(P.get(other(e, u.mem[0]))))) { lone.add(u.mem[0]); u.fl = u.fr = true; }
@@ -1415,8 +1527,9 @@ function relayout(anchorId, animate = true) {
   }
   buildCards();
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const id = ++anim;
   if (!animate || reduce) { S.pos = LAY.pos; place(1, old); return; }
-  const t0 = performance.now(), id = ++anim;
+  const t0 = performance.now();
   const step = now => {
     if (id !== anim) return;
     const t = Math.min(1, (now - t0) / 320), k = 1 - Math.pow(1 - t, 3);
@@ -1465,7 +1578,7 @@ function cardHTML(p) {
   const flagText = personSearchLabel(p);
   const flag = flagText ? `<span class="flag">${esc(flagText)}</span>` : '';
   const ava = `<span class="ava${avaStyle(p.id)}"><i></i></span>`;
-  if (p.pot) return `<span class="tagl">${p.role}</span>`;
+  if (p.pot) return `<span class="tagl">${esc(p.role)}</span>${p.parentSlots?.length > 1 ? '<span class="yr">Личности не установлены</span>' : ''}`;
   if (p.hidden) return `${flag}${ava}<div class="nm">Живой человек</div>`;
   // на карточке только годы: рождение; рождение-смерть; только смерть — с крестом. Полные даты — в панели
   const yt = d => d.t.replace(/\b\d{1,2}\.\d{2}\.(\d{4})/g, '$1').replace(/\b\d{1,2}\.(\d{4})/g, '$1');
@@ -1487,6 +1600,11 @@ function place(k, old) {
   highlight();
 }
 const LV_ORDER = ['doc2', 'doc1', 'family', 'research', 'rejected', 'pot'];
+function parentDropLevel(edges) {
+  const named = edges.filter(e => !P.get(e.a).pot);
+  const levels = (named.length ? named : edges).map(e => e.lv);
+  return levels.sort((a, b) => LV_ORDER.indexOf(b) - LV_ORDER.indexOf(a))[0];
+}
 // колено с двумя линиями: ребёнок и его родители записаны в одном колене (брак через колено) — сверху родители, снизу ребёнок с супругом (+96)
 const SN = (v, w) => w % 2 ? Math.ceil(v) - .5 : Math.round(v);  // 1 px — на половине пикселя (к меньшей координате, чтобы зазор до карточки был не меньше 16), 2 px — на целых
 const snapD = (d, w) => d.replace(/([MLHV])\s*(-?[\d.]+)(?:[ ,]+(-?[\d.]+))?/g, (a, c, x, y) => c + SN(+x, w) + (y === undefined ? '' : ',' + SN(+y, w)));
@@ -1612,7 +1730,7 @@ function drawEdges(cur, withChips) {
   { const split = new Map();
     for (const [key, f] of fams) {
       const groups = new Map();
-      for (const [kid, es] of f.kids) { const lv = es.map(e => e.lv).sort((a, b) => LV_ORDER.indexOf(a) - LV_ORDER.indexOf(b))[0]; if (!groups.has(lv)) groups.set(lv, new Map()); groups.get(lv).set(kid, es); }
+      for (const [kid, es] of f.kids) { const lv = parentDropLevel(es); if (!groups.has(lv)) groups.set(lv, new Map()); groups.get(lv).set(kid, es); }
       const lvs = [...groups.keys()].sort((a, b) => LV_ORDER.indexOf(a) - LV_ORDER.indexOf(b));
       // одна линия из брака: вертикаль до планки — по самой сильной связи среди детей; планка и спуск — по связи каждого ребёнка (lines_rule_v2)
       const kidLv = new Map(); for (const [lv, m] of groups) for (const k of m.keys()) kidLv.set(k, lv);
@@ -1843,7 +1961,7 @@ function focusPerson(id, sel = true) {
   if (!P.has(id)) return;
   if (!allowed(P.get(id))) { if (sel) select(id); return; }  // в этом режиме человек не показывается — только карточка в панели
   if (!VIS.has(id)) { revealPath(id); relayout(null, false); }
-  const p = LAY.pos.get(id); if (!p) return;
+  const p = LAY.pos.get(id); if (!p) { if (sel) select(id); return; }
   const a = area(); S.view.k = Math.max(S.view.k, 0.85);
   S.view.x = a.w / 2 - (p.x + CW / 2) * S.view.k; S.view.y = (a.top + a.h) / 2 - (p.y + CH / 2) * S.view.k; applyView();
   if (sel) select(id);
@@ -2047,7 +2165,18 @@ function familyPane(p, d) {
   const vLink = (k, list) => { const n = d.Q.has(k) ? d.Q.get(k).vs.length : 0; return n ? `<a data-jump="q-${k}">${n} ${plural(n, 'версия', 'версии', 'версий')} →</a>` : ''; };
   const grp = (title, list, link = '', key = '') => list.length ? `<div class="pg"><div class="pgh ptg" role="button" tabindex="0" aria-expanded="true"><span>${title} <span class="n">· ${list.length}</span></span>${link}<i class="chev"></i></div><div class="pb">${list.map(x => person(x[0], x[1], key)).join('')}</div></div>` : '';
   const spT = spouses.length > 1 ? 'Супруги' : p.sex === 'M' ? 'Супруга' : p.sex === 'F' ? 'Супруг' : 'Супруг(а)';
-  const fam = grp('Родители', uniq(pars), vLink('parents', pars), 'parents') + grp(spT, uniq(spouses)) + grp('Дети', kids, vLink('kids', kids), 'kids') + grp('Братья и сёстры', sibs, vLink('sibs', sibs), 'sibs');
+  const collateral = live.filter(e => ['cousin', 'kinship', 'sibling'].includes(e.t)).map(e => {
+    const o = other(e, p.id), role = relationRole(e, p.id);
+    const uncertainPath = nb.get(p.id).find(f => f.syn && f.t === 'parent' && f.b === p.id && f.derivedFrom.includes(e.id));
+    const note = uncertainPath?.why || (!e.parentPath && e.t === 'sibling' ? 'Общий родитель пока не установлен.'
+      : !e.parentPath && (e.t === 'cousin' || e.rel === 'uncle-of') ? 'Для показа цепочки нужно установить сторону родства.' : '');
+    if (e.t === 'sibling' && !note) return '';
+    return pfHTML('e:' + e.id + ':' + e.a + ':' + e.b, `${role}: ${pname(o)}`, e.docs, e.arts,
+      `${esc(role)}: ${plink(o)}${e.why ? `<span class="w">${esc(e.why)}</span>` : ''}${note ? `<span class="w">${esc(note)}</span>` : ''}`);
+  }).join('');
+  const missingParent = nb.get(p.id).find(e => e.parentSlot && e.b === p.id && edgeShown(e));
+  const unknown = missingParent ? `<div class="pempty">${esc(missingParent.why)}</div>` : '';
+  const fam = grp('Родители', uniq(pars), vLink('parents', pars), 'parents') + unknown + grp(spT, uniq(spouses), '', 'spouses') + grp('Дети', kids, vLink('kids', kids), 'kids') + grp('Братья и сёстры', sibs, vLink('sibs', sibs), 'sibs') + collateral;
   // документы и фото
   const seenDocs = new Set();
   const docs = [...d.all.filter(c => c.lv !== 'rejected'), ...d.es.filter(e => e.lv !== 'rejected')]

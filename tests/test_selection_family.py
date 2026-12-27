@@ -154,10 +154,10 @@ class TestSelectionFamily(FamilyFixture):
         self.rel('rejected','parent-of','target','rejected')
         before, _ = self.data()
         result = self.probe("""
-          const levels=JSON.stringify(E.map(e=>[e.id,e.lv,e.st])); focusPerson(ids.target); const modes={};
+          const levels=JSON.stringify(E.filter(e=>!e.syn).map(e=>[e.id,e.lv,e.st])); focusPerson(ids.target); const modes={};
           for (const mode of ['conf','hyp','rej']) {setMode(mode); relayout(ids.target,false); modes[mode]=state();}
           setMode('conf'); select(ids.candidate); relayout(null,false); const candidate=state();
-          const result={modes,candidate,unchanged:levels===JSON.stringify(E.map(e=>[e.id,e.lv,e.st]))};
+          const result={modes,candidate,unchanged:levels===JSON.stringify(E.filter(e=>!e.syn).map(e=>[e.id,e.lv,e.st]))};
         """)
         self.assertTrue(result['unchanged'])
         self.assertFalse({self.ids['weak'],self.ids['candidate']} & set(result['modes']['conf']['vis']))
