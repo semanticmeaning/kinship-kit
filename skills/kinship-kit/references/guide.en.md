@@ -25,6 +25,20 @@ Then: `kin setup --yes --surname "…" --title "…" --author-name "…" --autho
 2. `kin next` — the ranked next actions with reasons; unavailable ones (paid without consent, attempt limit) separately.
 3. `kin audit` — 0 errors before conclusions or publishing.
 
+After a break, reconcile current tasks, sources and user decisions rather than relying on an old chat summary.
+Set a useful expected outcome with `kin task new … --expected …`; on completion state what was added to existing
+knowledge, the coverage actually checked, limitations and the next step. Obtaining a readable original or checking
+a volume's contents can be the intended outcome; do not invent competing hypotheses to justify it.
+If no useful step is currently available, park the hypothesis with a reason and `--reopen` conditions; failure to
+find a record is not a rejection. Setting a hypothesis to `parked` does not change its tasks: explicitly block unavailable
+tasks with `task block --reason … --next …` and keep other available checks active. Details: [research-results.md](research-results.md).
+
+Before a paid step, explain its expected benefit and check pending requests and already paid scope. Combine compatible
+open questions for the same recipient into one request, without extending consent or duplicating a pending order.
+Keep one request record per actual submission, cross-reference the affected tasks, and assess partial replies separately.
+After confirmed submission, block only open tasks whose next step requires the reply; the request status does not do this
+automatically. Reassess each task when its answer arrives.
+
 ## Commands
 
 | Task | Command |

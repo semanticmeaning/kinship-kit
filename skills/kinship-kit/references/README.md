@@ -1,7 +1,13 @@
 # Справочники навыка kinship-kit
 
 Методические справочники взяты из навыка [ex-ussr-kinship-research](https://github.com/DenisSergeevitch/ex-ussr-kinship-research)
-v1.11.0 (MIT, © 2026 Denis Shiryaev) и адаптированы. Лицензия исходника — `../../../LICENSE`, атрибуция — `../../../NOTICE.md`.
+v1.11.0 (MIT, © 2026 Denis Shiryaev) и адаптированы. Лицензия с указанием авторства — `../LICENSE`
+(копия `LICENSE` репозитория, входит в установку навыка); [атрибуция](https://github.com/semanticmeaning/kinship-kit/blob/main/NOTICE.md).
+
+Раздел «Возобновление дела» в `research-coordination.md` выборочно обновлён по версии 1.46.0 этого навыка;
+остальные справочники не объявляются полностью синхронизированными с 1.46.0.
+`research-results.md` — отдельная адаптация идей agentic-genealogy с привязкой к полям `kin`;
+источники и лицензия указаны в самом документе и в атрибуции выше. Оба текста лицензий входят в копию навыка.
 
 ## Соответствие исходному навыку
 
@@ -32,3 +38,4 @@ v1.11.0 (MIT, © 2026 Denis Shiryaev) и адаптированы. Лиценз�
 | `photo-search.md`, `familysearch-indexes.md`, `browser-and-captcha.md` | Инструменты и сайты |
 | `downloaders.md` | Выгрузка сканов из онлайн-просмотрщиков архивов: готовые адаптеры, новый сайт, правила |
 | `field-lessons.md`, `research-coordination.md` | Практика и работа нескольких исполнителей |
+| `research-results.md` | Ожидаемый и фактический результат, пауза/возобновление, обоснование платного шага |

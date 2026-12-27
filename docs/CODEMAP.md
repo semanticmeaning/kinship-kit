@@ -84,6 +84,9 @@ MCP-сервер: mcp_server.py → тот же kin отдельным проц�
 
 **Роль агента или шаблон задания.** `roles/*.md`, `templates/tasks/*.md`; раскладка — `kin agents install`.
 
+**Приёмка результата, пауза, платный шаг.** `references/research-results.md`; объединённое обращение —
+`references/correspondence.md`, шаблон `templates/tasks/archive-request.md`.
+
 **Справочник по архивам региона.** `references/*.md` — без изменений кода.
 
 **Выпуск версии.** Версия в трёх местах: `kin/__init__.py`, `SKILL.md`, `pyproject.toml` (сверяет тест);
