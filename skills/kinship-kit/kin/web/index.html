@@ -1869,7 +1869,8 @@ const DOCREF = new Map();
 // сохранённая копия страницы сайта (в сборке — .html.txt) в галерею не идёт, если у источника есть значок внешней ссылки;
 // без ссылки остаётся единственным способом увидеть источник — показывается как текст
 const SAVED_PAGE = /\.[xs]?html?\.txt$/i;
-const viewable = docs => (docs || []).map(d => ({ a: d.a, f: d.f.filter(f => !(SAVED_PAGE.test(f) && D.arts[d.a]?.urls?.length)) })).filter(d => d.f.length);
+const viewable = docs => (docs || []).map(d => ({ ...d, f: d.f.filter(f => !(SAVED_PAGE.test(f) && D.arts[d.a]?.urls?.length)) })).filter(d => d.f.length);
+const docPage = d => Number.isSafeInteger(d.pdf_page) && d.pdf_page > 0 ? d.pdf_page : null;
 function docIcons(key, title, docs, arts) {
   docs = viewable(docs);
   const files = docs.reduce((n, d) => n + d.f.length, 0);
@@ -1981,8 +1982,13 @@ function familyPane(p, d) {
   const spT = spouses.length > 1 ? 'Супруги' : p.sex === 'M' ? 'Супруга' : p.sex === 'F' ? 'Супруг' : 'Супруг(а)';
   const fam = grp('Родители', uniq(pars), vLink('parents', pars), 'parents') + grp(spT, uniq(spouses)) + grp('Дети', kids, vLink('kids', kids), 'kids') + grp('Братья и сёстры', sibs, vLink('sibs', sibs), 'sibs');
   // документы и фото
-  const byA = new Map(); for (const src of [...d.all.filter(c => c.lv !== 'rejected'), ...d.es.filter(e => e.lv !== 'rejected')]) for (const x of viewable(src.docs)) { if (!byA.has(x.a)) byA.set(x.a, new Set()); x.f.forEach(f => byA.get(x.a).add(f)); }
-  const docs = [...byA].map(([a, f]) => ({ a, f: [...f] })), files = docs.flatMap(x => x.f.map(f => ({ a: x.a, f, k: (D.arts[x.a]?.files.find(y => y.n === f) || {}).k })));
+  const seenDocs = new Set();
+  const docs = [...d.all.filter(c => c.lv !== 'rejected'), ...d.es.filter(e => e.lv !== 'rejected')]
+    .flatMap(src => viewable(src.docs)).flatMap(x => x.f.map(f => ({ ...x, f: [f] }))).filter(x => {
+      const key = JSON.stringify([x.a, x.f, x.pdf_page, x.locator, x.note]);
+      if (seenDocs.has(key)) return false; seenDocs.add(key); return true;
+    });
+  const files = docs.flatMap(x => x.f.map(f => ({ ...x, f, k: (D.arts[x.a]?.files.find(y => y.n === f) || {}).k })));
   const dKey = 'P:' + p.id; docIcons(dKey, 'Документы: ' + p.name, docs, []);
   files.sort((a, b) => (b.k === 'img') - (a.k === 'img'));
   const shown = files.slice(0, 4), rest = files.length - shown.length;
@@ -2142,19 +2148,20 @@ function placeViewer() {
 }
 function openDocs(key) {
   const ref = DOCREF.get(key); if (!ref) return;
-  G = ref.docs.flatMap(d => d.f.map(f => ({ f, a: d.a, k: (D.arts[d.a]?.files.find(x => x.n === f) || {}).k || 'file' })));
+  G = ref.docs.flatMap(d => d.f.map(f => ({ ...d, f, k: (D.arts[d.a]?.files.find(x => x.n === f) || {}).k || 'file' })));
   if (!G.length) return;
   $('vt').textContent = ref.title.length > 170 ? ref.title.slice(0, 170) + '…' : ref.title;
-  $('vthumbs').innerHTML = ref.docs.map(d => { const a = D.arts[d.a] || {};
+  $('vthumbs').innerHTML = [...new Set(ref.docs.map(d => d.a))].map(aid => { const d = { a: aid }, a = D.arts[aid] || {};
     return `<div class="tg"><div class="lab" title="${esc(a.title || d.a)}">${esc([a.repo, a.ref].filter(Boolean).join(', ') || a.title || d.a)}</div><div class="row">${
       G.map((g, k) => [g, k]).filter(([g]) => g.a === d.a).map(([g, k]) =>
         g.k === 'img' ? `<button class="th" data-k="${k}" style="background-image:url('docs/${encodeURIComponent(d.a)}/${encodeURIComponent(g.f)}')" aria-label="Страница ${k + 1}"></button>`
-          : `<button class="th" data-k="${k}" aria-label="Документ ${k + 1}">${esc((g.f.split('.').pop() || '').toUpperCase())}</button>`).join('')}</div></div>`; }).join('');
+          : `<button class="th" data-k="${k}" aria-label="Документ ${k + 1}">${esc((g.f.split('.').pop() || '').toUpperCase())}${docPage(g) ? ' · ' + docPage(g) : ''}</button>`).join('')}</div></div>`; }).join('');
   placeViewer(); $('viewer').hidden = false; showDoc(0);
 }
 function showDoc(k) {
   gi = (k + G.length) % G.length;
-  const g = G[gi], a = D.arts[g.a] || {}, url = `docs/${encodeURIComponent(g.a)}/${encodeURIComponent(g.f)}`, st = $('stage');
+  const g = G[gi], a = D.arts[g.a] || {}, page = docPage(g);
+  const url = `docs/${encodeURIComponent(g.a)}/${encodeURIComponent(g.f)}` + (g.k === 'pdf' && page ? '#page=' + page : ''), st = $('stage');
   st.querySelectorAll('iframe, pre, .other').forEach(x => x.remove());
   const img = $('vimg');
   img.hidden = g.k !== 'img'; $('vfit').hidden = g.k !== 'img';
@@ -2164,7 +2171,10 @@ function showDoc(k) {
     fetch(url).then(r => r.text()).then(t => { pre.textContent = t; }).catch(() => { pre.textContent = 'Не удалось загрузить файл.'; }); }
   else st.insertAdjacentHTML('beforeend', `<div class="other">Файл ${esc(g.f)}<a href="${url}" download>Скачать</a></div>`);
   document.querySelectorAll('.th').forEach(t => t.classList.toggle('on', +t.dataset.k === gi));
-  $('vcap').innerHTML = `<b>${esc(a.title || g.a)}</b><br><span class="c">${esc([a.repo, a.ref].filter(Boolean).join(', '))}${a.date ? ' · ' + esc(a.date) : ''} · страница ${gi + 1} из ${G.length}${g.k === 'pdf' ? ` · <a href="${url}" target="_blank" rel="noopener">открыть PDF в новой вкладке</a>` : ''}</span>` +
+  $('vcap').innerHTML = `<b>${esc(a.title || g.a)}</b><br><span class="c">${esc([a.repo, a.ref].filter(Boolean).join(', '))}${a.date ? ' · ' + esc(a.date) : ''} · документ ${gi + 1} из ${G.length}${g.k === 'pdf' ? ` · <a href="${url}" target="_blank" rel="noopener">открыть PDF в новой вкладке</a>` : ''}</span>` +
+    (g.k === 'pdf' ? `<br><span class="c">${page ? 'Страница PDF: ' + page : 'Страница PDF не указана'}</span>` : '') +
+    (g.locator ? `<br><span class="c">Локатор: ${esc(g.locator)}</span>` : '') +
+    (g.note ? `<br><span class="c">${esc(g.note)}</span>` : '') +
     (a.where ? `<br><span class="c">Где именно: ${esc(a.where.length > 400 ? a.where.slice(0, 400) + '…' : a.where)}</span>` : '') +
     (a.urls && a.urls[0] ? `<br><a href="${esc(a.urls[0])}" target="_blank" rel="noopener">Открыть на сайте источника ↗</a>` : '');
   $('vprev').hidden = $('vnext').hidden = G.length < 2;

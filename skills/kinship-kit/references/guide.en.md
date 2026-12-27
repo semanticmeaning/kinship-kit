@@ -95,6 +95,15 @@ sources. Living or possibly living people require a human decision. Details: `do
 
 ## Privacy
 
+Exact document references are optional `case.json → site.document_links` entries keyed by claim C or relationship R.
+Each entry names a supporting `artifact` and may add `pdf_page` (physical PDF page, starting at 1), `locator` and `note`.
+An R entry overrides inherited pages of its linked claims for that artifact. Without a page, the viewer explicitly says
+“PDF page not specified”; separate scans still open directly. Check the physical page in the PDF: it is independent of
+the archival folio/record number. These captions are visible wherever the document is permitted, including the public
+profile; keep internal notes in registry `notes`. See the JSON example in the repository's `docs/deploy.md`.
+The entire PDF must be permitted for publication: a `#page` link selects the initial page and does not restrict access
+to the rest of the file. A locator does not add evidence or change a fact's status.
+
 Distinguish (1) processing by the AI model the user chose; (2) sending data to third-party sites and archives — minimum
 personal data, never search for living people; (3) publishing — only `kin site build --profile public`: living and
 possibly living people are hidden, internal fields are dropped, the build fails on a leaked name, e-mail, phone or local path.

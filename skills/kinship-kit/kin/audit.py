@@ -8,8 +8,8 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 
-from . import edtf
-from .store import REGISTERS, Case, sha256_file, split_ids
+from . import document_links, edtf
+from .store import REGISTERS, Case, KinError, sha256_file, split_ids
 
 CORROBORATED = {"corroborated", "strongly-corroborated"}
 CLOSED_CLAIM = {"rejected", "superseded"}
@@ -386,6 +386,10 @@ def run(case: Case) -> dict:
         "relationships_by_status": dict(Counter(r["status"] for r in case.rows("relationships"))),
         "persons_by_status": dict(Counter(p["status"] for p in persons.values())),
     }
+    try:
+        document_links.load(case)
+    except KinError as error:
+        errors.append(str(error))
     return {"case": str(case.root), "counts": counts, "summary": summary, "errors": errors, "warnings": warnings}
 
 

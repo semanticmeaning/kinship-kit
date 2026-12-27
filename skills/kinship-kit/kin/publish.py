@@ -244,10 +244,49 @@ def check_leaks_text(text: str, terms: list[str], name: str = "текст") -> l
     return problems
 
 
+def _pdf_leak_text(data: bytes) -> str:
+    """Разделить поля только канонической xref-таблицы из конечного startxref.
+
+    Для неполного/неизвестного формата оставляем прежнюю строгую проверку.
+    Не ищем «xref» по всему документу: этот текст может быть внутри видимого stream.
+    """
+    def decode(value: bytes) -> str:
+        return value.decode("utf-8", errors="replace")
+    footer = re.search(rb"\nstartxref\r?\n([0-9]{1,20})\r?\n%%EOF[ \t\r\n]*\Z", data)
+    if not data.startswith(b"%PDF-") or footer is None:
+        return decode(data)
+    offset = int(footer[1])
+    if offset >= footer.start():
+        return decode(data)
+    header = re.match(rb"xref\r?\n0 ([0-9]{1,20})\r?\n", data[offset:footer.start()])
+    if header is None:
+        return decode(data)
+    boundary = offset + header.end()
+    count = int(header[1])
+    if not 1 <= count <= (footer.start() - boundary) // 19:
+        return decode(data)
+    # Объект 0 — каноническая свободная запись, а не произвольное число в тексте.
+    if not data.startswith(b"0000000000 65535 f", boundary):
+        return decode(data)
+    cursor = boundary
+    row = re.compile(rb"[0-9]{10} [0-9]{5} [nf] ?\r?\n")
+    for _ in range(count):
+        match = row.match(data, cursor)
+        if match is None:
+            return decode(data)
+        cursor = match.end()
+    # Только простой trailer со ссылками/числами/hex-ID. Неоднозначные конструкции не исправляем.
+    if re.fullmatch(rb"[ \t\r\n]*trailer[ \t\r\n]*<<[ \t\r\n/A-Za-z0-9<>\[\]#]*>>[ \t\r\n]*", data[cursor:footer.start()]) is None:
+        return decode(data)
+    # Символы исходника сохраняются; разделитель разрывает только границу двух числовых полей.
+    return decode(data[:boundary] + b"%\n" + data[boundary:])
+
+
 def check_leaks(paths: list[Path], terms: list[str]) -> list[str]:
     problems = []
     for path in paths:
-        problems += check_leaks_text(path.read_text(encoding="utf-8", errors="replace"), terms, path.name)
+        text = _pdf_leak_text(path.read_bytes()) if path.suffix.lower() == ".pdf" else path.read_text(encoding="utf-8", errors="replace")
+        problems += check_leaks_text(text, terms, path.name)
     return problems
 
 
