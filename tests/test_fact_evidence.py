@@ -195,7 +195,10 @@ class TestMarriageSigns(MarriageFixture):
         page = Path(self.tmp.name) / "probe.html"
         script = """
         (function factProbe() {
-          if (!LAY) { setTimeout(factProbe, 20); return; }
+          const mode = QS.get('mode');
+          if (!LAY || (mode && S.mode !== mode)) { setTimeout(factProbe, 20); return; }
+          // Проверяем конечные знаки выбранного режима, а не промежуточный кадр его анимации.
+          relayout(null, false);
           S.sel = D.persons.find(p => p.direct)?.id || D.persons[0].id;
           S.tab = 'person'; S.ptab = 'research'; renderPanel();
           const button = document.querySelector('#pr [data-doc^="e:R-0001:"]');

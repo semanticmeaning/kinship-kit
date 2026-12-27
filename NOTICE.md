@@ -7,6 +7,15 @@
 Изменения kinship-kit: CLI `kin` вместо скриптов исходника, реестры упоминаний, мест, гипотез и задач,
 журнал отрицательных поисков, публикационный набор с фильтром приватности, сайт-схема.
 
+Раздел «Возобновление дела» в `references/research-coordination.md` выборочно адаптирован из версии 1.46.0
+того же навыка (MIT, © 2026 Denis Shiryaev). Это не полная синхронизация всех справочников с этой версией.
+
+Правила оценки результата и подготовки платного шага (`references/research-results.md`) выборочно адаптированы
+из [agentic-genealogy](https://github.com/kravtsovd/agentic-genealogy), commit
+`5558e99dcd306374647e0c7865882dd87f59ed16`, документы `docs/02-how-an-agent-misleads-you.md` и `docs/07-economics.md`.
+© 2026 Daniel Kravtsov and contributors, MIT; полный текст лицензии — `skills/kinship-kit/licenses/agentic-genealogy-MIT.txt`.
+Используются форматы и правила решений kinship-kit; другие части исходного проекта не включены.
+
 Иконки пола на карточках сайта-схемы (`skills/kinship-kit/kin/web/icons/`): kareemovic2000, Noun Project, лицензия CC BY 3.0
 (указано в легенде сайта).
 
