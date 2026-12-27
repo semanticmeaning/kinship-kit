@@ -60,6 +60,64 @@ def _date(value: str, ok: bool, conflict: bool, lang: str) -> dict | None:
     return {"t": t, "y": a or b, "approx": approx, "conflict": conflict, "raw": t, "ok": ok}
 
 
+def _birth_subjects(case: Case, claim: dict, mentions: dict) -> set[str]:
+    """Родившиеся в конкретном утверждении: родители и свидетели не получают его дату и место."""
+    subjects = {case.resolve_person(pid) for pid in split_ids(claim["subject_person_ids"])}
+    linked = split_ids(claim.get("mention_ids"))
+    if not linked:
+        # Прежний формат: единственный субъект birth — сам родившийся. В группе порядок ролей не задаёт.
+        return subjects if len(subjects) == 1 else set()
+    sources = set(split_ids(claim.get("artifact_ids")))
+    roles = defaultdict(set)
+    for mid in linked:
+        m = mentions.get(mid, {})
+        if (m.get("artifact_id") not in sources or m.get("link_status") not in ("probable", "confirmed")
+                or not m.get("person_id")):
+            continue
+        pid = case.resolve_person(m["person_id"])
+        if pid in subjects:
+            roles[pid].add(m.get("role", ""))
+    return {pid for pid, values in roles.items() if values and values <= {"child", "subject"}}
+
+
+def _birth_field_claim(person: str, field: str, value: str, claims: list, raw: dict, subjects: dict) -> str | None:
+    """Основание подтверждает именно показанное значение, включая точность и неопределённость даты."""
+    if not value:
+        return None
+    normalize = edtf.parse if field == "date" else lambda text: " ".join(text.split()).casefold()
+    wanted = normalize(value)
+    for c in claims:
+        if c["type"] != "birth" or c["lv"] not in ("doc1", "doc2") or person not in subjects.get(c["id"], set()):
+            continue
+        expected = raw[c["id"]].get(field, "")
+        if expected and wanted and wanted == normalize(expected):
+            return c["id"]
+    return None
+
+
+def _marriage_endings(edges: list, claims: dict) -> None:
+    """Отвергнутое не меняет брак; уровень окончания не выше связи или своего основания."""
+    by_pair = defaultdict(list)
+    for c in claims.values():
+        if c["type"] in ("divorce", "widowhood") and c["lv"] != "rejected" and len(set(c["subj"])) == 2:
+            by_pair[frozenset(c["subj"])].append(c)
+    for edge in edges:
+        if edge["t"] != "spouse" or edge["lv"] == "rejected":
+            continue
+        available = by_pair.get(frozenset((edge["a"], edge["b"])), [])
+        known = [c for c in available if c["lv"] in ("doc1", "doc2", "family")]
+        choices = known or available
+        if not choices or (not known and len({c["type"] for c in choices}) > 1):
+            continue  # конкурирующие предположения не разрешаются порядком строк
+        # После установленного развода смерть бывшего супруга не превращает развод во вдовство.
+        divorces = [c for c in known if c["type"] == "divorce"]
+        claim = min(divorces or choices, key=lambda c: (-STRENGTH.get(c["lv"], 0), c["id"]))
+        level = claim["lv"] if claim["lv"] in ("doc1", "doc2", "family") else "research"
+        level = min((edge["lv"], level), key=lambda lv: STRENGTH.get(lv, 0))
+        edge["end"] = {"kind": "divorce" if claim["type"] == "divorce" else "widow",
+                       "claim": claim["id"], "text": claim["text"], "lv": level}
+
+
 def _git_change(case: Case, public: bool) -> tuple[str, dict | None]:
     def git(*args):
         r = subprocess.run(["git", "-C", str(case.root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -380,11 +438,7 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
             add_edge({"id": c["id"], "a": a, "b": b, "t": t, "lv": "rejected" if rej else "research",
                       "st": c["st"], "claims": [c["id"]], "arts": c["arts"], "why": c["text"], "need": c["next"],
                       "docs": c["docs"], **({"reason": c["why"] or c["text"]} if rej else {})})
-    for c in claims.values():  # окончание брака
-        if c["type"] in ("divorce", "widowhood") and len(c["subj"]) >= 2:
-            for e in edges:
-                if e["t"] == "spouse" and {e["a"], e["b"]} == set(c["subj"][:2]):
-                    e["end"] = {"kind": "divorce" if c["type"] == "divorce" else "widow", "claim": c["id"], "text": c["text"], "lv": c["lv"]}
+    _marriage_endings(edges, claims)
     edges.sort(key=lambda e: (e["t"], e["a"], e["b"], e["id"]))
     _break_parent_cycles(edges)
 
@@ -491,10 +545,13 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
 
     # --- люди
     written = defaultdict(list)
-    for m in case.rows("mentions"):
+    mentions = case.index("mentions")
+    for m in mentions.values():
         pid = case.resolve_person(m.get("person_id", "")) if m.get("person_id") else ""
         if pid in visible and m.get("artifact_id") in sources and m.get("link_status") in ("probable", "confirmed"):
             written[pid].append(m["name_as_written"])
+    birth_subjects = {cid: _birth_subjects(case, reg_claims[cid], mentions)
+                      for cid, c in claims.items() if c["type"] == "birth"}
     persons = []
     for pid in sorted(visible):
         p, r = pmap[pid], reg_persons.get(pid, {})
@@ -506,9 +563,13 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
         ok = lambda types, pc=pc: any(c["type"] in types and c["lv"] in ("doc1", "doc2") for c in pc)  # noqa: E731
         conflict = lambda types, pc=pc: len({reg_claims.get(c["id"], {}).get("date") for c in pc  # noqa: E731
                                       if c["type"] in types and c["lv"] != "rejected" and reg_claims.get(c["id"], {}).get("date")}) > 1
-        b = _date(p["birth"], ok({"birth", "baptism"}), conflict({"birth"}), lang)
+        own_birth = [c for c in pc if pid in birth_subjects.get(c["id"], set())]
+        b = _date(p["birth"], bool(_birth_field_claim(pid, "date", p["birth"], pc, reg_claims, birth_subjects)),
+                  conflict({"birth"}, pc=own_birth), lang)
         d = _date(p["death"], ok({"death", "burial"}), conflict({"death"}), lang)
         places = p.get("places") or []
+        place = next((value for value in places if _birth_field_claim(pid, "place", value, pc, reg_claims, birth_subjects)),
+                     places[0] if places else "")
         living = r.get("living_status", "unknown")
         persons.append({
             "id": pid, "gen": gen.get(pid, 0), "sex": sex_of[pid],
@@ -516,7 +577,8 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
             "cand": r.get("status", "candidate"), "direct": pid in direct, "line": line_of.get(pid), "comp": None,
             "name": clean_name(p["label"]), "full": p["label"], "written": "; ".join(dict.fromkeys(written[pid])),
             "variants": "; ".join(p.get("variants") or []), "nameOk": has_doc(arts), "b": b, "d": d,
-            "place": {"t": places[0] if places else "", "ok": ok({"birth", "baptism"})}, "places": "; ".join(places),
+            "place": {"t": place, "ok": bool(_birth_field_claim(pid, "place", place, pc, reg_claims, birth_subjects))},
+            "places": "; ".join(places),
             "juris": "", "occ": "; ".join(c["text"] for c in pc if c["type"] == "occupation"), "conf": "", "reported": "",
             "merge": "", "notes": "", "arts": arts, "docs": sum(1 for a in arts if a in sources and not fam_src(a)),
             "claims": [c["id"] for c in pc],
