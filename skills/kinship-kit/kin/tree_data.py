@@ -15,7 +15,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from . import __version__, document_links, edtf, feedback, identity_versions, site
+from . import __version__, document_links, edtf, feedback, identity_versions, relation_roles, site
 from .store import Case, split_ids
 
 FAMILY_KINDS = {"family-oral", "family-tree", "letter", "photo"}
@@ -309,6 +309,7 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
     """(tree.json, [(файл источника, путь в сайте)]). pub — результат publish.build (уже отфильтрован)."""
     links = document_links.load(case)
     pair_links = identity_versions.load(case)
+    roles = relation_roles.load(case)
     public = profile == "public"
     lang = case.config.get("language", "ru")
     reg_persons = case.index("persons")
@@ -434,6 +435,8 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
                   "why": c["why"] or c["text"], "need": c["next"], "docs": docs, "pair_binding": "explicit"})
 
     for c in claims.values():  # гипотезы родства и «возможно, одно лицо» — из утверждений
+        if c["id"] in roles:
+            continue  # Явные участники и степень обрабатываются после проверки родительских оснований.
         t = CLAIM_T.get(c["type"])
         s = [x for x in c["subj"] if x in visible]
         if not t or len(s) < 2 or (t != "identity" and c["lv"] not in ("hyp", "open", "rejected")):
@@ -462,9 +465,21 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
     _marriage_endings(edges, claims)
     edges.sort(key=lambda e: (e["t"], e["a"], e["b"], e["id"]))
     _break_parent_cycles(edges)
+    for e in relation_roles.edges(roles, claims, edges, lang):
+        same = [f for f in edges if {e["a"], e["b"]} == {f["a"], f["b"]}]
+        beaten = [f for f in same if f["t"] == e["t"] and f["lv"] == "rejected" and
+                  f["id"].startswith("C-") and e["lv"] != "rejected"]
+        if any(f["t"] == e["t"] or (f["lv"] != "rejected" and f["t"] not in {"kinship", "cousin"})
+               for f in same if f not in beaten):
+            continue
+        for f in beaten:
+            edges.remove(f)
+            seen.discard((f["t"], *sorted((f["a"], f["b"]))))
+        add_edge(e)
+    edges.sort(key=lambda e: (e["t"], e["a"], e["b"], e["id"]))
 
     # --- колена (как в site.generations) и прямая линия
-    gen = site.generations(pub)
+    gen = site.generations({**pub, "claims": [c for c in pub["claims"] if c["id"] not in roles]})
     root = pub["meta"]["root"]
     known = [g for g in gen.values() if g is not None]
     floor = (min(known) - 1) if known else -2
@@ -472,6 +487,7 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
         if gen[pid] is None:
             gen[pid] = floor  # без опоры — над всеми, чтобы не смешивать с прямой линией
     _settle_generations(gen, edges, root)
+    relation_roles.align_generations(gen, edges, root)
     par, kids = defaultdict(list), defaultdict(list)
     for e in edges:
         if e["t"] == "parent" and e["lv"] != "rejected":

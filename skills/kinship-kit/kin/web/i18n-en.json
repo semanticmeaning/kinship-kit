@@ -624,14 +624,6 @@
 "role=\"tab\">Search</button>"
 ],
 [
-"[[fa, 'M', 'отец'], [mo, 'F', 'мать']]",
-"[[fa, 'M', 'father'], [mo, 'F', 'mother']]"
-],
-[
-"role: sex === 'F' ? 'мать' : sex === 'M' ? 'отец' : 'родитель'",
-"role: sex === 'F' ? 'mother' : sex === 'M' ? 'father' : 'parent'"
-],
-[
 "['гипотеза', 'h']",
 "['hypothesis', 'h']"
 ],
@@ -934,5 +926,57 @@
 [
 "console.warn('Колена не устоялись за 6 перерисовок — оставлено как есть');",
 "console.warn('Generations did not settle in 6 redraws — left as is');"
+],
+[
+"'племянник / племянница' : 'дядя'",
+"'nephew / niece' : 'uncle'"
+],
+[
+"'Общее родительское место следует из сообщения о братстве или сестринстве. Личность и пол общего родителя не установлены.'",
+"'The sibling relationship indicates a shared parent. The identity and sex of this parent are unknown.'"
+],
+[
+"'Пустые места показывают возможную цепочку названного родства. Личности промежуточных родственников и сторона родства остаются открыты.'",
+"'Empty positions show a possible path for the stated relationship. The intermediate relatives and the side of the family are unknown.'"
+],
+[
+"group ? 'общий родитель' : 'общий предок'",
+"group ? 'shared parent' : 'shared ancestor'"
+],
+[
+"'родитель по этой линии'",
+"'parent on this line'"
+],
+[
+"grouped ? 'вторые родители' : sex === 'F' ? 'мать' : sex === 'M' ? 'отец' : 'родитель'",
+"grouped ? 'other parents' : sex === 'F' ? 'mother' : sex === 'M' ? 'father' : 'parent'"
+],
+[
+"'Личность второго родителя не установлена. У разных детей это может быть один и тот же родитель или разные родители.'",
+"'The other parent is unknown. Different children may have the same other parent or different parents.'"
+],
+[
+"'Пустое место второго родителя задано в настройке версий.'",
+"'The version settings define an empty position for the other parent.'"
+],
+[
+"'Связь с ребёнком показана для версии родительского места.'",
+"'The link to the child belongs to a possible parent.'"
+],
+[
+"'Общая линия построена по родительским связям.'",
+"'The shared line is based on the parent relationships.'"
+],
+[
+">Личности не установлены<",
+">Identities unknown<"
+],
+[
+"'Общий родитель пока не установлен.'",
+"'The shared parent is unknown.'"
+],
+[
+"'Для показа цепочки нужно установить сторону родства.'",
+"'The side of the family must be identified to show the relationship path.'"
 ]
 ]
