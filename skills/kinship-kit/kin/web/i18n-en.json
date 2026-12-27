@@ -1002,5 +1002,21 @@
 [
 "'Возраст в документе · '",
 "'Age in the document · '"
+],
+[
+"'Для моногамной традиции это потенциальный конфликт: несколько браков без сведений об окончании или незавершённый брак перед последующим. Проверьте порядок и конкурирующие версии.'",
+"'For a monogamous tradition, these marriages may conflict: more than one has no recorded ending, or a marriage without an ending precedes a later marriage. Check the order and competing versions.'"
+],
+[
+"'Разбор браков'",
+"'Marriage review'"
+],
+[
+">Косвенный вывод<",
+">Inferred ending<"
+],
+[
+">Проверка браков<",
+">Marriage checks<"
 ]
 ]

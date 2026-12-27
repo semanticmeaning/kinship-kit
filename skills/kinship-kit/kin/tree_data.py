@@ -15,7 +15,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from . import __version__, birth_context, document_links, edtf, feedback, identity_versions, relation_roles, site
+from . import __version__, birth_context, document_links, edtf, feedback, identity_versions, marriages, relation_roles, site
 from .store import Case, split_ids
 
 FAMILY_KINDS = {"family-oral", "family-tree", "letter", "photo"}
@@ -281,7 +281,7 @@ def _versions(case: Case, visible: set) -> dict:
         if seen(ids):
             groups.append({"slot": list(g["slot"]), "versions": [list(v) for v in g["versions"]],
                            **({"pot": pot} if pot else {}), "after": list(g.get("after") or [])})
-    order = {k: [x for x in v if case.resolve_person(x) in visible]
+    order = {case.resolve_person(k): [case.resolve_person(x) for x in v if case.resolve_person(x) in visible]
              for k, v in (cfg.get("marriage_order") or {}).items() if case.resolve_person(k) in visible and isinstance(v, list)}
     rank = {k: int(v) for k, v in (cfg.get("rank") or {}).items()
             if case.resolve_person(k) in visible and isinstance(v, int) and 0 <= v <= 3}
@@ -447,6 +447,7 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
                     e.update(pair_binding="missing", docs=[], arts=[], why="", need="")
             add_edge(e)
     _marriage_endings(edges, claims)
+    marriage_conflicts, marriage_reviews = marriages.build(case, edges, claims, sources, visible)
     edges.sort(key=lambda e: (e["t"], e["a"], e["b"], e["id"]))
     _break_parent_cycles(edges)
     for e in relation_roles.edges(roles, claims, edges, lang):
@@ -693,5 +694,6 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
                      "hidden_persons": pub["meta"].get("hidden_persons"), "aliases": sorted(aliases.items())},
             "lines": lines, "gens": gens, "persons": persons, "edges": edges, "claims": out_claims,
             "arts": arts_out, "feedback": fb_items, "families": families,
+            "marriage_conflicts": marriage_conflicts, "marriage_reviews": marriage_reviews,
             "versions": {"groups": versions["groups"], "marriage_order": versions["marriage_order"]}}
     return data, manifest

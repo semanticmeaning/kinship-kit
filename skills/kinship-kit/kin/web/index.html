@@ -2138,6 +2138,25 @@ function headHTML(p, sub) {
 }
 
 const BIRTH_PLACE_LABEL = {birth: 'Место рождения', baptism: 'Место крещения', registration: 'Приписка', 'parents-residence': 'Место родителей', origin: 'Происхождение', related: 'Связанное место'};
+function marriageInfoHTML(p) {
+  const rows = E.filter(e => e.t === 'spouse' && e.lv !== 'rejected' && (e.a === p.id || e.b === p.id) && edgeShown(e));
+  const active = rows.filter(e => !marriageEnd(e)), partners = new Set(active.map(e => other(e, p.id)));
+  const earlier = active.some(e => e.marriage_order?.[p.id] && rows.some(r => r.marriage_order?.[p.id] > e.marriage_order[p.id]));
+  const conflict = partners.size > 1 || earlier;
+  const review = D.marriage_reviews?.[p.id];
+  const reviewed = conflict && review && review.relationship_ids.every(id => rows.some(e => e.id === id));
+  const warning = conflict ? `<div class="meta marriage-warning">${esc('Для моногамной традиции это потенциальный конфликт: несколько браков без сведений об окончании или незавершённый брак перед последующим. Проверьте порядок и конкурирующие версии.')}</div>` : '';
+  const reviewDocs = reviewed ? rows.filter(e => review.relationship_ids.includes(e.id)).flatMap(e => (e.docs || []).filter(d => review.artifact_ids.includes(d.a))) : [];
+  const note = reviewed ? pfHTML('marriage-review:' + p.id, 'Разбор браков', [...new Map(reviewDocs.map(d => [JSON.stringify(d), d])).values()], review.artifact_ids, esc(review.text)) : '';
+  const inferred = rows.map(e => {
+    const end = marriageEnd(e); if (!end?.inferred) return '';
+    const basis = end.claims.map(id => CL.get(id)).filter(c => c && claimShown(c));
+    if (basis.length !== end.claims.length) return '';
+    return `<div class="marriage-inference"><b>Косвенный вывод</b>: ${plink(other(e, p.id))}<div class="meta">${esc(end.text)}</div>` +
+      basis.map(c => pfHTML(c.id, c.text, c.docs, c.arts, esc(c.text), c.id)).join('') + '</div>';
+  }).join('');
+  return warning || inferred ? `<div class="pg marriage-info"><div class="pgh">Проверка браков</div><div class="pb">${warning}${note}${inferred}</div></div>` : '';
+}
 function familyPane(p, d) {
   const shown = x => !x.claim || (CL.has(x.claim) && claimShown(CL.get(x.claim)));
   const places = (p.birth_places || (p.place?.t ? [{...p.place,role:p.place.ok?'birth':'related'}] : [])).filter(shown);
@@ -2211,7 +2230,7 @@ function familyPane(p, d) {
     (qN ? `<a class="pq-link" data-jump="q-open">${qN} ${plural(qN, 'открытый вопрос', 'открытых вопроса', 'открытых вопросов')}</a>` : '') +
     (p.story ? psec('', PI.story, 'Рассказ', '', `<div class="story">${p.story.map(t => `<p>${esc(t)}</p>`).join('')}</div>`) : '') +
     psec('', PI.life, 'Жизнь', 'кратко, по годам', life) +
-    (fam ? psec('', PI.fam, 'Семья', '', fam) : '') +
+    (fam ? psec('', PI.fam, 'Семья', '', fam + marriageInfoHTML(p)) : '') +
     (files.length ? psec('', PI.doc, 'Документы и фото', files.length, `<div class="ths">${ths}</div>`) : '') +
     feedbackHTML(p) +
     `<div class="plg"><span>${dot('d2')}2+ документа</span><span>${dot('d1')}1 документ</span><span>${dot('df')}со слов семьи</span><span>${dot('dq')}версия</span><span>${dot('dw')}противоречие</span></div>`;
