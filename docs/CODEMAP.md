@@ -140,3 +140,9 @@ MCP-сервер: mcp_server.py → тот же kin отдельным проц�
 `web/index.html`: `derivedEdge`, `buildParentPaths`/`rebuildParentPaths`, `parentSlot`, `parentDropLevel`,
 панель исходной связи. `test_parent_paths.py`: синтетические цепи, разные порядки, режимы, отсутствие именных
 догадок, фильтры публикации. Конфигурация — `docs/deploy.md`, «Неизвестные родители и точная степень родства».
+
+
+**Варианты рождения и роли мест.** `birth_context.py`: общая проверка `subjects`, настройка `site.birth_context`,
+производные `b.options` (без оценки — `birth_options`), `birth_places`/`ages` из опубликованных C. `tree_data.py`: подключение к экспорту;
+`audit.py`: проверка аннотаций. `web/index.html`: timeline с отдельными основаниями и ограничением режима.
+`test_birth_context.py`: варианты, родительские роли, возраст/место, фильтры, реальный переход к C и PDF.
