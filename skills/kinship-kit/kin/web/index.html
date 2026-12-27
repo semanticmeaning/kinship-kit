@@ -759,7 +759,7 @@ const CAND_NAME = { 'tree-entry-unverified': 'запись семейного д
 const LIV_NAME = { living: 'жив(а)', deceased: 'умер(ла)', 'probably-deceased': 'вероятно, умер(ла)', 'possibly-living': 'возможно, жив(а)', unknown: 'неизвестно' };
 const T_NAME = { parent: 'родитель', spouse: 'супруг(а)', sibling: 'брат/сестра', cousin: 'двоюродные', kinship: 'родство', identity: 'одно лицо?' };
 
-const S = { ptab: QS.get('ptab') || 'family', expanded: new Set(), forced: new Set(), all: QS.get('all') === '1', showRej: false, mode: 'hyp', sel: null, view: { x: 0, y: 0, k: 1 }, pos: new Map(), tab: 'search' };
+const S = { ptab: QS.get('ptab') || 'family', expanded: new Set(), forced: new Set(), familyShown: new Set(), familySiblings: new Set(), all: QS.get('all') === '1', showRej: false, mode: 'hyp', sel: null, view: { x: 0, y: 0, k: 1 }, pos: new Map(), tab: 'search' };
 let D, P, E, nb, CL, LN, minGen, maxGen;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -940,13 +940,36 @@ function edgeShown(e) { if (e.cycle) return false; if (e.lv === 'pot') return tr
 function baseVisibleCore(p) { return p.direct || CAND.has(p.cand); }
 function baseVisible(p) {
   if (!allowed(p)) return false;
-  if (S.mode === 'conf') return p.direct || S.forced.has(p.id) || S.all;
+  if (S.mode === 'conf') return p.direct || S.forced.has(p.id) || S.expanded.has(p.id) || S.all;
   if (S.all) return true;
   if (p.cand === 'unlikely') return S.showRej;
-  return p.direct || CAND.has(p.cand) || S.forced.has(p.id);
+  return p.direct || CAND.has(p.cand) || S.forced.has(p.id) || S.expanded.has(p.id);
+}
+// Именные связи из публикационного набора. Общий потенциальный родитель не устанавливает братьев/сестёр.
+function selectionFamily(id) {
+  const members = new Set(), siblings = new Set(), parents = new Map(), person = P.get(id);
+  const add = x => { const p = P.get(x); if (p && !p.pot && p.cand !== 'unlikely' && allowed(p)) members.add(x); };
+  const usable = e => !e.syn && !e.cycle && e.lv !== 'rejected' && e.lv !== 'pot' && edgeShown(e);
+  if (!person || person.pot || person.cand === 'unlikely' || !allowed(person)) return { members, siblings };
+  add(id);
+  for (const e of nb.get(id) || []) {
+    if (!usable(e) || !STRUCT.has(e.t)) continue;
+    const o = other(e, id); add(o);
+    if (e.t === 'sibling' && members.has(o) && CONF_LV.has(e.lv)) siblings.add(o);
+    if (e.t === 'parent' && e.b === id && members.has(e.a)) parents.set(e.a, e);
+  }
+  for (const [parent, basis] of parents) for (const e of nb.get(parent) || []) {
+    if (!usable(e) || e.t !== 'parent' || e.a !== parent || e.b === id) continue;
+    add(e.b);
+    if (members.has(e.b) && CONF_LV.has(basis.lv) && CONF_LV.has(e.lv)) siblings.add(e.b);
+  }
+  return { members, siblings };
 }
 function computeVisible() {
+  const family = selectionFamily(S.sel);
+  S.familyShown = family.members; S.familySiblings = family.siblings;
   const vis = new Set(D.persons.filter(baseVisible).map(p => p.id));
+  for (const id of S.familyShown) vis.add(id);
   for (const id of [...vis]) for (const e of nb.get(id)) if (e.lv === 'research' || e.t === 'identity') { if (edgeShown(e) && allowed(P.get(other(e, id)))) vis.add(other(e, id)); }
   let grew = true;
   while (grew) {
@@ -1291,6 +1314,17 @@ function layout(vis) {
       pl.push([best - h, best + h]);
       let x = best - h; for (const u of bl.us) { u.x = x + u.w / 2; x += u.w + G; }
     };
+    // Известные братья/сёстры занимают ближайший ряд раньше дальних и исследовательских кандидатов.
+    { const sg = rowOf.get(su), mine = new Set([...S.familySiblings].map(id => unitOf.get(id)).filter(u => u && u !== su));
+      const O = blocks.filter(b => b.g === sg).flatMap(b => b.us.filter(u => mine.has(u)));
+      if (O.length) {
+        for (const b of blocks) b.us = b.us.filter(u => !O.includes(u));
+        O.sort((a, b) => a.x - b.x || a.mem[0].localeCompare(b.mem[0])); const k = Math.floor(O.length / 2), pl = placed.get(sg);
+        let x = su.x - su.w / 2; for (const u of O.slice(0, k).reverse()) { x -= G + u.w; u.x = x + u.w / 2; }
+        const lo = x; x = su.x + su.w / 2; for (const u of O.slice(k)) { u.x = x + G + u.w / 2; x += G + u.w; }
+        pl.push([lo, x]); for (let i = blocks.length - 1; i >= 0; i--) if (!blocks[i].us.length) blocks.splice(i, 1);
+      }
+    }
     for (const bl of blocks) put(bl);
     for (const g of gensSorted) {
       const pl = placed.get(g); if (!pl.length) continue;
@@ -1300,13 +1334,13 @@ function layout(vis) {
       for (const u of O.filter(u => u.x >= su.x).sort((a, b) => a.x - b.x)) { u.x = hi + G + u.w / 2; hi += u.w + G; }
     }
     // доводка обычной раскладкой: места колец — сильная цель, линии родства держат семьи вместе (шины не растягиваются)
-    const TT = new Map(units.map(u => [u, u.x])), TW = u => u === su ? 1e6 : dist.has(u) ? 6 : 2;
+    const TT = new Map(units.map(u => [u, u.x])), TW = u => u === su ? 1e6 : !dist.has(u) ? 2 : dist.get(u) === 1 ? 1e3 : dist.get(u) === 2 ? 40 : 6;
+    for (const g of gensSorted) rows.get(g).sort((a, b) => a.x - b.x || a.mem[0].localeCompare(b.mem[0]));
     for (let it = 0; it < 30; it++) {
       const order = it % 2 ? [...gensSorted].reverse() : gensSorted;
       for (const g of order) {
         const row = rows.get(g);
         for (const u of row) { let s2 = TT.get(u) * TW(u), ws = TW(u); for (const [v, d, w] of links.get(u)) { s2 += (v.x + d) * w; ws += w; } u.d = s2 / ws; }
-        if (it < 15) row.sort((a, b) => a.d - b.d || a.mem[0].localeCompare(b.mem[0]));
         pav(row);
       }
     }
@@ -1500,7 +1534,7 @@ const LINE2 = 96; let TWO = new Set(); const L2X = new Map();  // +8 на каж
 const L2 = g => LINE2 + (L2X.get(g) || 0);
 const GY = (g, ln = 0) => { let y = (g - minGen) * ROW + 40; for (const t of TWO) if (t < g) y += L2(t); return y + ln * L2(g); };
 // уровни шин детей в промежутке между коленами: 24…64 над карточкой через 8 (не ближе 16 к карточкам), крайний — 16
-const BUS = [24, 32, 40, 48, 56, 64, 16];
+const BUS = [24, 32, 40, 48, 56, 64, 16, 28, 36, 44, 52, 60, 20];  // после семи уровней — промежуточные через четыре
 const pc = ids => ids.map(i => 'p-' + i).join(' ');
 // знак брака по стандарту генограмм: кольца — действующий, «//» — развод, «×» — вдовство
 const SH = 3.4;  // половина высоты знака = радиус кольца
@@ -1744,7 +1778,7 @@ function drawEdges(cur, withChips) {
 let hoverId = null;
 // кто в фокусе: выделенный человек и люди на концах его линий; без выделения — люди выбранной семьи; иначе фокуса нет
 function focusSet(a) {
-  if (a) { const f = new Set([a]); for (const e of LAY.ve) if ((e.t === 'parent' || e.t === 'spouse') && (e.a === a || e.b === a)) { const n = other(e, a), fr = LAY.FR && LAY.FR.get(n); f.add(n); if (fr && !fr.ids.includes(a) && !LAY.unitOf.get(n).vg) fr.ids.forEach(x => f.add(x)); } return f; }
+  if (a) { const f = a === S.sel ? new Set([a, ...S.familyShown]) : new Set([a]); for (const e of LAY.ve) if ((e.t === 'parent' || e.t === 'spouse') && (e.a === a || e.b === a)) { const n = other(e, a), fr = LAY.FR && LAY.FR.get(n); f.add(n); if (fr && !fr.ids.includes(a) && !LAY.unitOf.get(n).vg) fr.ids.forEach(x => f.add(x)); } return f; }
   return S.famMode && S.famFilter ? new Set([...VIS].filter(id => P.get(id).fam === S.famFilter)) : null;
 }
 function highlight() {
@@ -1806,6 +1840,7 @@ function revealPath(id) {
   for (let x = hit ? prev.get(hit) : id; x; x = prev.get(x)) S.forced.add(x);
 }
 function focusPerson(id, sel = true) {
+  if (!P.has(id)) return;
   if (!allowed(P.get(id))) { if (sel) select(id); return; }  // в этом режиме человек не показывается — только карточка в панели
   if (!VIS.has(id)) { revealPath(id); relayout(null, false); }
   const p = LAY.pos.get(id); if (!p) return;
@@ -1823,12 +1858,13 @@ function deselect() {
   highlight(); renderPanel();
 }
 function select(id) {
+  if (!P.has(id)) return;
   const prev = S.sel;
   S.sel = id; S.tab = 'person';
   try { history.replaceState(null, '', '#' + id); } catch (e) {}
   for (const [i, el] of cardEls) el.classList.toggle('sel', i === id);
   // родня выделенного собирается вокруг него; экран держится за его карточку
-  if (LAY && prev !== id && (VIS.has(id) || (prev && VIS.has(prev)))) relayout(VIS.has(id) ? id : prev);
+  if (LAY && prev !== id) relayout(id);
   highlight();
   if (isM()) { closeMenu(); document.body.classList.remove('mlines'); openP(); }
   renderPanel();

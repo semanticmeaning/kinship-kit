@@ -68,6 +68,10 @@ MCP-сервер: mcp_server.py → тот же kin отдельным проц�
 (тест `TestSiteLanguages`). Свои правки дела без изменения набора — `kin site theme` (`theme/custom.css` или
 своя копия страницы).
 
+**Ближайшая семья при выборе.** `web/index.html`: `selectionFamily`, `computeVisible`, `select`/`focusPerson`,
+`focusSet`, приоритет именных сиблингов в `layout`. Только исходные опубликованные связи, без синтетической
+родительской цепочки; фильтры режима сохраняются. Реальные pointer/panel/hash-сценарии — `test_selection_family.py`.
+
 **Что попадает на сайт.** `tree_data.py` (поля `tree.json`) — но только из того, что пропустил `publish.py`.
 
 **Поиск конкретного человека.** `person_search.py`, вызов только из private-ветки `publish.build`;
