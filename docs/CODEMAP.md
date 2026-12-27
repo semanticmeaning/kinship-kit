@@ -72,6 +72,10 @@ MCP-сервер: mcp_server.py → тот же kin отдельным проц�
 **Точные страницы и подписи к документам.** `document_links.py`: проверка `site.document_links` и выбор привязок
 для C/R; `tree_data.py`: после фильтра профиля. Галерея — `web/index.html`, тесты — `test_document_links.py`.
 
+**Основания пары версий личности.** `identity_versions.py`: строгая проверка `site.identity_versions`, существующего C
+и адресных документов через `document_links.parse_entries`; `tree_data.py`: выбор после фильтра публикации,
+общие основания на 3+ людей не выдаются за адресные. Панель — `web/index.html`, тесты — `test_identity_versions.py`.
+
 **Выкладка сайта.** `site_publish.py`: отдельные папки сборки и выкладки, отпечаток входов, блокировка цели,
 закрытие устаревшей версии, замена всей папки и допустимый откат. `site.py`: `build_into`, `validate`.
 

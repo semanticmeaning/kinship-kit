@@ -1,5 +1,13 @@
 [
 [
+"'Документы к этой паре не привязаны.'",
+"'Documents have not been assigned to this pair.'"
+],
+[
+"'Нет доступных документов для этой пары.'",
+"'No documents are available for this pair.'"
+],
+[
 "'Страница PDF: '",
 "'PDF page: '"
 ],

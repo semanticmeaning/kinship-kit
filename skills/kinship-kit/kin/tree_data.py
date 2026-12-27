@@ -15,7 +15,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from . import __version__, document_links, edtf, feedback, site
+from . import __version__, document_links, edtf, feedback, identity_versions, site
 from .store import Case, split_ids
 
 FAMILY_KINDS = {"family-oral", "family-tree", "letter", "photo"}
@@ -308,6 +308,7 @@ def _versions(case: Case, visible: set) -> dict:
 def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, str]]]:
     """(tree.json, [(файл источника, путь в сайте)]). pub — результат publish.build (уже отфильтрован)."""
     links = document_links.load(case)
+    pair_links = identity_versions.load(case)
     public = profile == "public"
     lang = case.config.get("language", "ru")
     reg_persons = case.index("persons")
@@ -419,6 +420,19 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
         """Что мешает нарисовать линию из утверждения: связь того же типа или любая не отброшенная (кроме «родства»)."""
         return e["t"] == t or (e["lv"] != "rejected" and e["t"] != "kinship")
 
+    # Явная пара использует только выбранный C и его адресные документы, после фильтра профиля.
+    for (a, b), binding in pair_links.items():
+        c = claims.get(binding["claim"])
+        if not c or a not in visible or b not in visible:
+            continue
+        if any({a, b} == {e["a"], e["b"]} and blocks(e, "identity") for e in edges):
+            continue
+        docs = document_links.for_artifacts(files_of, {c["id"]: binding["documents"]},
+                                            list(binding["documents"]), c["id"])
+        add_edge({"id": c["id"], "a": a, "b": b, "t": "identity", "lv": "research", "st": c["st"],
+                  "claims": [c["id"]], "arts": [aid for aid in binding["documents"] if aid in sources],
+                  "why": c["why"] or c["text"], "need": c["next"], "docs": docs, "pair_binding": "explicit"})
+
     for c in claims.values():  # гипотезы родства и «возможно, одно лицо» — из утверждений
         t = CLAIM_T.get(c["type"])
         s = [x for x in c["subj"] if x in visible]
@@ -436,9 +450,15 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
             for e in beaten:
                 edges.remove(e)
                 seen.discard((t, *sorted((a, b))))
-            add_edge({"id": c["id"], "a": a, "b": b, "t": t, "lv": "rejected" if rej else "research",
+            e = {"id": c["id"], "a": a, "b": b, "t": t, "lv": "rejected" if rej else "research",
                       "st": c["st"], "claims": [c["id"]], "arts": c["arts"], "why": c["text"], "need": c["next"],
-                      "docs": c["docs"], **({"reason": c["why"] or c["text"]} if rej else {})})
+                      "docs": c["docs"], **({"reason": c["why"] or c["text"]} if rej else {})}
+            if t == "identity":
+                if len(set(c["subj"])) == 2 and tuple(sorted((a, b))) not in pair_links:
+                    e["pair_binding"] = "claim"  # C уже относится ровно к этой паре
+                else:
+                    e.update(pair_binding="missing", docs=[], arts=[], why="", need="")
+            add_edge(e)
     _marriage_endings(edges, claims)
     edges.sort(key=lambda e: (e["t"], e["a"], e["b"], e["id"]))
     _break_parent_cycles(edges)

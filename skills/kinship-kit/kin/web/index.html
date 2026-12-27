@@ -1910,7 +1910,9 @@ const pfHTML = (key, title, docs, arts, body, cid) => `<div class="pf"${cid ? ` 
 function panelData(p) {
   const all = (p.claims || []).map(id => CL.get(id)).filter(c => c && claimShown(c));
   const isOpen = c => (c.lv === 'hyp' || c.lv === 'open') && !CTX_T.has(c.type) && c.type !== 'negative-search';
-  const open = all.filter(isOpen), es = nb.get(p.id).filter(e => !e.syn && !String(e.id).startsWith('POT')).filter(e => S.mode === 'conf' ? CONF_LV.has(e.lv) : true);
+  const es = nb.get(p.id).filter(e => !e.syn && !String(e.id).startsWith('POT')).filter(e => S.mode === 'conf' ? CONF_LV.has(e.lv) : true);
+  const representedIdentity = c => c.type === 'identity' && es.some(e => e.t === 'identity' && c.subj.includes(other(e, p.id)) && (c.subj.length > 2 || (e.claims || []).includes(c.id)));
+  const open = all.filter(isOpen).filter(c => !representedIdentity(c));
   // вопросы — собираются из утверждений со статусом «гипотеза / не решено» и связей-версий
   const Q = new Map(), put = (k, title, kind, v) => { if (!Q.has(k)) Q.set(k, { id: 'q-' + k, title, kind, vs: [] }); Q.get(k).vs.push(v); };
   const edgeOf = c => es.find(e => (e.claims || []).includes(c.id) || e.id === c.id);
@@ -1929,7 +1931,7 @@ function panelData(p) {
   for (const c of open) { const [k, t, kd] = group(c); put(k, t, kd, { key: c.id, cid: c.id, text: c.text, why: c.why, next: c.next, docs: c.docs, arts: c.arts, dot: 'dq' }); }
   const used = new Set(open.map(c => c.id));
   for (const e of es) { if (e.lv !== 'research' || (e.claims || []).some(id => used.has(id)) || used.has(e.id)) continue;
-    const o = other(e, p.id), key = 'e:' + e.id + ':' + e.a + ':' + e.b, v = { key, text: `${e.t === 'identity' ? 'Возможно, одно лицо' : e.t === 'parent' ? (e.a === p.id ? 'Ребёнок' : 'Родитель') : e.t === 'sibling' ? 'Брат / сестра' : e.t === 'spouse' ? 'Супруг(а)' : 'Родство'}: ${pname(o)}`, go: o, why: e.why, next: e.need, docs: e.docs, arts: e.arts, dot: 'dq' };
+    const o = other(e, p.id), key = 'e:' + e.id + ':' + e.a + ':' + e.b, v = { key, text: `${e.t === 'identity' ? 'Возможно, одно лицо' : e.t === 'parent' ? (e.a === p.id ? 'Ребёнок' : 'Родитель') : e.t === 'sibling' ? 'Брат / сестра' : e.t === 'spouse' ? 'Супруг(а)' : 'Родство'}: ${pname(o)}`, go: o, why: e.why, next: e.need, docs: e.docs, arts: e.arts, pairBinding: e.pair_binding, dot: 'dq' };
     if (e.t === 'parent') e.b === p.id ? put('parents', 'Кто родители?', 'x', v) : put('kids', 'Кто дети?', 'c', v);
     else if (e.t === 'identity') put('identity', 'Тот ли это человек?', 'x', v);
     else if (e.t === 'sibling') put('sibs', 'Кто братья и сёстры?', 'c', v); else put('kin', 'Какое родство?', 'c', v); }
@@ -2007,15 +2009,20 @@ function familyPane(p, d) {
 function whyHTML(t) { const m = t.match(/^\s*За:\s*([\s\S]*?)(?:\s*Против[^:]{0,20}:\s*([\s\S]*))?$/);
   const part = (cls, lab, x) => { const long = x.length > 240; return `<span class="meta ${cls}${long ? ' long' : ''}"><span class="tx"><b>${lab}:</b> ${esc(x)}</span>${long ? ' <button class="more" data-more>полностью</button>' : ''}</span>`; };
   return m ? part('pro', 'за', m[1]) + (m[2] ? part('con', 'против', m[2]) : '') : part('', 'основание', t); }
+function pairDocumentMessage(binding, docs) {
+  return binding === 'missing' ? 'Документы к этой паре не привязаны.' : binding === 'explicit' && !viewable(docs || []).length ? 'Нет доступных документов для этой пары.' : '';
+}
 function researchPane(p, d) {
   const line = p.line && LN.get(p.line), isFocus = line && line.focus.includes(p.id) && /ищем/.test(line.state);
   const QO = ['parents', 'identity', 'origin', 'birth', 'sibs', 'kids', 'marr', 'death', 'kin', 'other'], qList = [...d.Q.values()].sort((x, y) => QO.indexOf(x.id.slice(2)) - QO.indexOf(y.id.slice(2)));
   const firstNext = qList.flatMap(q => q.vs).map(v => v.next).find(Boolean);
   const now = isFocus ? `<div class="pnow"><b>Ищем сейчас:</b> ${esc(line.title)}.${firstNext ? ' Следующий шаг — ' + esc(firstNext) : ''}</div>` : '';
   const vHTML = v => { const ttl = v.go ? `<button class="plink" data-go="${v.go}" style="text-align:left">${esc(v.text)}</button>` : esc(v.text); const why = v.why && v.why !== v.text ? whyHTML(v.why) : '';
-    return `<div class="pv"${v.cid ? ` data-c="${v.cid}"` : ''}>${dot(v.dot)}<span class="t">${ttl}</span><span class="ics">${docIcons(v.key, v.text, v.docs, v.arts)}</span>${why}</div>`; };
+    const missing = pairDocumentMessage(v.pairBinding, v.docs);
+    const pairNeed = v.pairBinding && v.next ? `<div class="meta lneed"><b>Нужно:</b> ${esc(v.next)}</div>` : '';
+    return `<div class="pv"${v.cid ? ` data-c="${v.cid}"` : ''}>${dot(v.dot)}<span class="t">${ttl}</span><span class="ics">${docIcons(v.key, v.text, v.docs, v.arts)}</span>${why}${missing ? `<div class="meta">${missing}</div>` : ''}${pairNeed}</div>`; };
   const KIND = { x: 'версии исключают друг друга', c: 'версии совместимы' };
-  const qs = qList.map(q => { const n = q.vs.length, need = [...new Set(q.vs.map(v => v.next).filter(Boolean))];
+  const qs = qList.map(q => { const n = q.vs.length, need = [...new Set(q.vs.filter(v => !v.pairBinding).map(v => v.next).filter(Boolean))];
     return `<div class="qq" id="${q.id}"><div class="qh ptg" role="button" tabindex="0" aria-expanded="true"><span>${q.title}</span><span class="pill">${n} ${plural(n, 'версия', 'версии', 'версий')}</span>${n > 1 && q.kind ? `<span class="kind">${KIND[q.kind]}</span>` : ''}<i class="chev"></i></div><div class="pb">${q.vs.map(vHTML).join('')}${need.length ? `<div class="qn"><b>Нужно:</b> ${esc(need.join('; '))}</div>` : ''}</div></div>`; }).join('');
   const isDoc = c => c.lv.startsWith('doc'), neg = c => c.type === 'negative-search', ctx = c => CTX_T.has(c.type);
   const cF = (c, extra = '') => pfHTML(c.id, c.text, c.docs, c.arts, esc(c.text) + extra, c.id);
@@ -2119,12 +2126,12 @@ async function sendFeedback(form) {
   finally { const b = $('fb-send'); if (b) b.disabled = false; }
 }
 function showEdge(e) {
-  S.tab = 'person'; S.sel = null;
-  $('t-search').classList.remove('on'); $('t-person').classList.add('on');
+  S.tab = 'person'; S.ptab = 'research'; S.sel = null;
+  renderPanel();
   const arts = (e.arts || []).map(artLine).join('');
   $('pbody').innerHTML = `<h2>${e.lv === 'rejected' ? 'Отброшенная связь' : 'Гипотеза'}: ${T_NAME[e.t]}</h2>
     <div class="fact">${plink(e.a)} — ${plink(e.b)}</div>
-    ${cellHTML('e:' + e.id + ':' + e.a + ':' + e.b, `${T_NAME[e.t]}: ${pname(e.a)} — ${pname(e.b)}`, e.docs, e.arts, `<span class="lv lv-${e.lv}">${LV_NAME[e.lv]}</span>${esc(e.why || '')}`)}
+    ${cellHTML('e:' + e.id + ':' + e.a + ':' + e.b, `${T_NAME[e.t]}: ${pname(e.a)} — ${pname(e.b)}`, e.docs, e.arts, `<span class="lv lv-${e.lv}">${LV_NAME[e.lv]}</span>${esc(e.why || '')}${pairDocumentMessage(e.pair_binding, e.docs) ? `<div class="fact">${pairDocumentMessage(e.pair_binding, e.docs)}</div>` : ''}`)}
     ${e.need ? `<div class="fact"><span class="need">${esc(e.need)}</span></div>` : ''}${e.reason ? `<div class="fact"><span class="reason">${esc(e.reason)}</span></div>` : ''}
     ${arts ? `<h3>Источники (шифры)</h3>${arts}` : ''}`;
   if (innerWidth <= 760) setMin(false);
