@@ -134,6 +134,14 @@ class MarriageFixture(ExportFixture):
 
 
 class TestMarriageEvidence(MarriageFixture):
+    def test_case_alias_keeps_document_sources(self):
+        case = Case(self.case / ".." / self.case.name)
+        publication, _ = publish.build(case, "private")
+        data, _ = tree_data.build(case, "private", publication)
+        spouse = next(e for e in data["edges"] if e["t"] == "spouse")
+        self.assertEqual([doc["a"] for doc in spouse["docs"]], [self.source])
+        self.assertEqual(case.root, self.case.resolve())
+
     def test_rejected_and_superseded_endings_do_not_end_marriage(self):
         cid = self.ending(status="rejected")
         for status in ("rejected", "superseded"):

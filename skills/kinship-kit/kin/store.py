@@ -178,7 +178,7 @@ def _unlink_retry(path: Path, attempts: int = 300) -> None:
 
 class Case:
     def __init__(self, root: Path):
-        self.root = Path(root)
+        self.root = Path(root).expanduser().resolve()
         self.config = json.loads((self.root / CASE_FILE).read_text(encoding="utf-8"))
         version = self.config.get("schema_version")
         if version != SCHEMA_VERSION:
