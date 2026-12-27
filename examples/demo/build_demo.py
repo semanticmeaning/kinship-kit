@@ -239,6 +239,9 @@ def main() -> None:
     cfg_path = case / "case.json"
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     cfg.setdefault("site", {})["portraits"] = {"P-0002": {"artifact": "A-0013", "crop": "0.30,0.22,0.70,0.64"}}
+    cfg["site"]["identity_versions"] = [{"pair": ["P-0007", "P-0008"], "claim": "C-0008", "documents": [
+        {"artifact": "A-0007", "locator": "Запись о рождении кандидата", "note": "Возраст сопоставляется с призывным списком"},
+        {"artifact": "A-0008", "locator": "Строка призывного списка", "note": "Тождество кандидатов ещё не установлено"}]}]
     cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     kin(case, "case", "set", "privacy.public_stories=allow", "--by", "Автор демо-дела")
     print(f"Демо-дело готово: {case}\nДальше: kin --case {case} status")
