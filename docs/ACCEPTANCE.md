@@ -25,6 +25,7 @@
 | Ревью: не сам себя, только по своим источникам, решение человека для живых, сила ревью снимается правкой | `TestReview`, `TestEvidence.test_ambiguous_identity_not_merged_without_basis` |
 | Роли агентов в форматах Claude Code и Codex | `TestRequestsAgentsPublish.test_agents_install_formats` (TOML разбирается `tomllib`) |
 | Выкладка только проверенной сборки, private — только с подтверждением пароля | `test_publish_copies_only_checked_build` |
+| Выкладка папки целиком, допустимый откат, отзыв разрешений без возврата старой версии, проверки путей/чужих файлов/блокировки | `TestSitePublish` в `test_site_publish.py` |
 | Запросы в архивы: срок +30 дней, просрочка в `kin status` | `test_request_due_and_overdue` |
 
 ## Дополнительно (этап 3)
