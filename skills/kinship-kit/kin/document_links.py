@@ -1,7 +1,28 @@
 """Явные локаторы документов для C/R. Не меняют доказательность и разрешения источника."""
 from __future__ import annotations
 
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
 from .store import Case, KinError, split_ids
+
+
+def pdf_pages(path: Path) -> int | None:
+    """Необязательный pdfinfo: неизвестное число страниц не считается проверенным."""
+    executable = shutil.which("pdfinfo")
+    if not executable:
+        return None
+    try:
+        result = subprocess.run([executable, str(path.resolve())], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=5, check=True,
+                                env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(r"^Pages:[ \t]+([0-9]{1,10})[ \t]*$", result.stdout, re.M)
+    return int(match[1]) if match and 0 < int(match[1]) <= 2147483647 else None
 
 
 def load(case: Case) -> dict[str, dict[str, list[dict]]]:
@@ -30,7 +51,7 @@ def load(case: Case) -> dict[str, dict[str, list[dict]]]:
     return result
 
 
-def parse_entries(case: Case, entries: list, allowed: set, prefix: str) -> dict:
+def parse_entries(case: Case, entries: list, allowed: set, prefix: str, *, check_pages: bool = True) -> dict:
     """Общая проверка адресных документов C/R и явно выбранной пары версий."""
     artifacts = case.index("artifacts")
     grouped, seen = {}, set()
@@ -51,6 +72,9 @@ def parse_entries(case: Case, entries: list, allowed: set, prefix: str) -> dict:
                 raise KinError(f"{prefix}: pdf_page — положительное целое число, не больше 2147483647")
             if path.suffix.lower() != ".pdf":
                 raise KinError(f"{prefix}: pdf_page допустима только для файла PDF")
+            count = pdf_pages(path) if check_pages else None
+            if count is not None and page > count:
+                raise KinError(f"{prefix}: pdf_page {page} превышает число страниц PDF ({count})")
             spec["pdf_page"] = page
         for field in ("locator", "note"):
             if field in entry:

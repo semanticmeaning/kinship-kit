@@ -81,6 +81,9 @@ MCP-сервер: mcp_server.py → тот же kin отдельным проц�
 
 **Точные страницы и подписи к документам.** `document_links.py`: проверка `site.document_links` и выбор привязок
 для C/R; `tree_data.py`: после фильтра профиля. Галерея — `web/index.html`, тесты — `test_document_links.py`.
+`document_links.pdf_pages` — необязательный pdfinfo и проверка границ в общем валидаторе.
+`document_diagnostics.py` — отчёты registry/published, ручные CSV-категории, сравнение; CLI в `cli_workflow.py`.
+`test_document_diagnostics.py` проверяет границы страниц/экспорта, приватность и отсутствие записи в дело.
 
 **Основания пары версий личности.** `identity_versions.py`: строгая проверка `site.identity_versions`, существующего C
 и адресных документов через `document_links.parse_entries`; `tree_data.py`: выбор после фильтра публикации,
