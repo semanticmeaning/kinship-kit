@@ -974,8 +974,10 @@ function init(data) {
   (QS.get('xp') || '').split(',').filter(Boolean).forEach(id => S.expanded.add(id));
   bindUI(); applyMobile(); let lastM = isM(); const onW = () => { if (isM() !== lastM) { lastM = isM(); applyMobile(); applyView(); } }; MQ.addEventListener('change', onW); addEventListener('resize', onW); renderVersion(); renderPanel(); relayout(null, false);
   if (S.sel) focusPerson(S.sel); else if (QS.get('fit') === 'all') fit(false); else if (isM()) focusPerson(D.meta.root, false); else fit(false, D.persons.filter(p => p.direct && VIS.has(p.id)).map(p => p.id));
-  if (MODES.some(m => m[0] === QS.get('mode'))) setMode(QS.get('mode'));  // ?mode=conf|hyp|rej — для проверки раскладки
+  if (MODES.some(m => m[0] === QS.get('mode'))) setMode(QS.get('mode'), false);  // начальный режим сразу, без анимации перехода
   if (QS.get('check')) setTimeout(() => {
+    // Измеряем завершённую раскладку: таймер virtual-time может обогнать кадры анимации.
+    ++anim; S.pos = LAY.pos; place(1, S.pos);
     const segs = [], curves = [];
     for (const el of document.querySelectorAll('#edges [data-g], #edges-top [data-g]')) {
       const g = el.dataset.g, m = el.dataset.k === 'm';
@@ -1120,7 +1122,7 @@ function applyFamFilter(f) {
   }
   S.famAdded = new Set([...S.forced].filter(id => !before.has(id)));
 }
-function setMode(m) {
+function setMode(m, animate = true) {
   S.mode = m; S.showRej = m === 'rej';
   rebuildParentPaths();
   if (S.sel && !P.has(S.sel)) S.sel = null;
@@ -1129,7 +1131,7 @@ function setMode(m) {
   for (const id of [...S.forced]) if (!P.has(id) || !allowed(P.get(id))) S.forced.delete(id);
   if (S.famFilter) applyFamFilter(S.famFilter);
   renderFams(); renderPanel();
-  relayout(S.sel && allowed(P.get(S.sel)) && S.pos.has(S.sel) ? S.sel : D.meta.root);
+  relayout(S.sel && allowed(P.get(S.sel)) && S.pos.has(S.sel) ? S.sel : D.meta.root, animate);
 }
 // при перестройке под семью экран держится за её карточку (выбранную или первую видимую)
 function famAnchor(f) {
@@ -1532,7 +1534,7 @@ function relayout(anchorId, animate = true) {
   const t0 = performance.now();
   const step = now => {
     if (id !== anim) return;
-    const t = Math.min(1, (now - t0) / 320), k = 1 - Math.pow(1 - t, 3);
+    const t = Math.max(0, Math.min(1, (now - t0) / 320)), k = 1 - Math.pow(1 - t, 3);
     place(k, old);
     if (t < 1) requestAnimationFrame(step); else S.pos = LAY.pos;
   };
