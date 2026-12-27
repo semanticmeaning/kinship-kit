@@ -149,3 +149,10 @@ MCP-сервер: mcp_server.py → тот же kin отдельным проц�
 производные `b.options` (без оценки — `birth_options`), `birth_places`/`ages` из опубликованных C. `tree_data.py`: подключение к экспорту;
 `audit.py`: проверка аннотаций. `web/index.html`: timeline с отдельными основаниями и ограничением режима.
 `test_birth_context.py`: варианты, родительские роли, возраст/место, фильтры, реальный переход к C и PDF.
+
+
+**Браки: конфликты и принятые косвенные выводы.** `marriages.py`: load валидирует R/P/C/A и порядок; build
+дополняет только безопасные экспортированные основания после tree_data._marriage_endings. `audit.py`: общая
+проверка. `web/index.html`: marriageInfoHTML, marriageEnd и пересчёт по режиму; переводы в i18n-en.json.
+Тесты — test_marriages.py (настройки, приватность, неизменность, настоящий Chrome RU/EN), прежние
+test_fact_evidence.py продолжают защищать правила прямых окончаний.
