@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import i18n, migrations, site, site_publish, workflow
+from . import document_diagnostics, i18n, migrations, site, site_publish, workflow
 from .i18n import t
 from .store import REGISTERS, Case, KinError, find_case_dir, split_ids
 
@@ -387,6 +387,24 @@ def cmd_agents_install(args) -> int:
 # ------------------------------------------------------------------ публикация и хук
 
 
+def cmd_site_documents(args) -> int:
+    result = document_diagnostics.report(_case(args), scope=args.scope, profile=args.profile,
+                                         export=Path(args.export) if args.export else None,
+                                         compare=Path(args.compare) if args.compare else None,
+                                         categories=Path(args.categories) if args.categories else None)
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"Проверено пар: {result['examined_pairs']}; с замечаниями: {result['count']}")
+        for pair in result['pairs']:
+            print(f"{pair['item_id']} / {pair['artifact_id']}: {', '.join(pair['reasons'])}")
+        for issue in result.get('issues', []):
+            print(f"{issue.get('item_id', 'site.identity_versions')}: {issue['reason']}")
+        if 'comparison' in result:
+            print(json.dumps(result['comparison'], ensure_ascii=False))
+    return 0
+
+
 def cmd_site_publish(args) -> int:
     """Проверить сборку и заменить папку выкладки целиком. Ничего не отправляет в сеть сам."""
     case = _case(args)
@@ -602,6 +620,15 @@ def cmd_site_theme(args) -> int:
 
 
 def add_site_publish(site_sub, common) -> None:
+    p = site_sub.add_parser("documents", help="Диагностика документов реестра или готового экспорта (только чтение)")
+    p.add_argument("--scope", choices=["registry", "published"], default="registry")
+    p.add_argument("--profile", choices=["public", "private"], default="public")
+    p.add_argument("--export", help="Путь к готовому tree.json; только --scope published")
+    p.add_argument("--compare", help="Предыдущий JSON-отчёт той же области и профиля")
+    p.add_argument("--categories", help="CSV: item_id,artifact_id,category; только пометки отчёта")
+    common(p)
+    p.set_defaults(fn=cmd_site_documents)
+
     p = site_sub.add_parser("theme", help="Личное оформление сайта дела: init [--full] | diff")
     p.add_argument("action", choices=["init", "diff"])
     p.add_argument("--full", action="store_true", help="Копия всей страницы, а не только custom.css")

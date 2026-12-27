@@ -5,7 +5,7 @@ from . import document_links
 from .store import Case, KinError, split_ids
 
 
-def load(case: Case) -> dict[tuple[str, str], dict]:
+def load(case: Case, *, check_pages: bool = True) -> dict[tuple[str, str], dict]:
     site = case.config.get("site", {})
     if not isinstance(site, dict):
         raise KinError("case.json: site должен быть объектом")
@@ -34,7 +34,8 @@ def load(case: Case) -> dict[tuple[str, str], dict]:
         documents = entry["documents"]
         if not isinstance(documents, list):
             raise KinError(f"{prefix}: documents — список адресных привязок")
-        docs = document_links.parse_entries(case, documents, set(split_ids(claim.get("artifact_ids"))), prefix)
+        docs = document_links.parse_entries(case, documents, set(split_ids(claim.get("artifact_ids"))), prefix,
+                                           check_pages=check_pages)
         for aid, specs in docs.items():
             path = (case.root / case.index("artifacts")[aid]["file"]).resolve()
             if path.suffix.lower() == ".pdf" and any("pdf_page" not in s for s in specs):
