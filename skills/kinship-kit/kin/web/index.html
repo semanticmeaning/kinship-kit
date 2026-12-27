@@ -1040,9 +1040,10 @@ function layout(vis) {
   // три брака и больше: прекращённые — в рамке, последний незавершённый — снаружи; без незавершённых — все в рамке
   const EX = new Map(), exE = new Set();
   for (const id of ids) { const sp = ve.filter(e => e.t === 'spouse' && e.lv !== 'pot' && (e.a === id || e.b === id) && gen(e.a) === gen(e.b)); if (sp.length < 3) continue;
-    const open = sp.filter(e => !e.end), c = open.length ? open[open.length - 1] : null, old = sp.filter(e => e !== c);
+    const open = sp.filter(e => !marriageEnd(e)); if (open.length > 1) continue;
+    const c = open[0] || null, old = sp.filter(e => e !== c);
     old.forEach(e => exE.add(e.id));
-    EX.set(id, { list: exSort(id, old), cur: c ? other(c, id) : null, kind: old.some(e => e.end && e.end.kind === 'divorce') ? 'divorce' : 'widow', lv: old.map(e => e.lv).sort((a, b) => ['doc2', 'doc1', 'family', 'research', 'rejected', 'pot'].indexOf(a) - ['doc2', 'doc1', 'family', 'research', 'rejected', 'pot'].indexOf(b))[0] }); }
+    EX.set(id, { list: exSort(id, old), cur: c ? other(c, id) : null, kind: old.some(e => marriageEnd(e)?.kind === 'divorce') ? 'divorce' : 'widow', lv: old.map(e => marriageEnd(e).lv).sort((a, b) => LV_ORDER.indexOf(b) - LV_ORDER.indexOf(a))[0] }); }
   const units = [];
   for (const mem of groups.values()) { const vg = VGa.find(g => g.m.every(x => mem.includes(x))); const xp = !vg && mem.find(x => EX.has(x)), xe = xp ? EX.get(xp) : null; units.push({ mem: vg ? [...vg.m, ...vg.after, ...mem.filter(x => !vg.m.includes(x) && !vg.after.includes(x))] : xe ? [...xe.list, xp, ...(xe.cur ? [xe.cur] : []), ...mem.filter(x => x !== xp && x !== xe.cur && !xe.list.includes(x))] : orderUnit(mem, adjRow), gen: gen(mem[0]), vg: vg ? vg.m : null, ex: xe, exP: xp || null }); }
   const unitOf = new Map();
@@ -1057,7 +1058,7 @@ function layout(vis) {
       if (u.ex) { if (u.ex.list.includes(a) && u.ex.list.includes(m)) return VGAP; if (u.ex.list.includes(a) && m === u.exP) return VPAD + EXGAP; if (a === u.exP && m === u.ex.cur) return PAIRGAP; }
       if (u.vg) { if ((adjRow.get(a) || []).some(e => e.t === 'spouse' && other(e, a) === m)) return PAIRGAP; if (u.vg.includes(a) && !u.vg.includes(m)) return FAMGAP + VPAD; return u.vg.includes(a) ? VGAP : GAP; }
       if (isId(a, m)) return VGAP;
-      const e = pairE(a, m), ended = e && e.t === 'spouse' && e.end && (nSp(a) > 1 || nSp(m) > 1);
+      const e = pairE(a, m), ended = e && e.t === 'spouse' && marriageEnd(e) && (nSp(a) > 1 || nSp(m) > 1);
       return (ended ? EXGAP : PAIRGAP) + (inFr(i - 1) ? VPAD : 0) + (inFr(i) ? VPAD : 0);
     });
     u.fl = !!u.vg || inFr(0); u.fr = u.vg ? u.vg.includes(u.mem[u.mem.length - 1]) : inFr(u.mem.length - 1); if (u.ex) { u.fl = true; u.fr = false; }
@@ -1507,6 +1508,11 @@ const sign = (kind, x, y, ids, lv) => { const w = lv === 'doc2' ? 2 : 1; x = SN(
   return kind === 'divorce' ? `<path class="${c}" d="M${x - 4.6},${y + SH} L${x - 1.4},${y - SH} M${x + 1.4},${y + SH} L${x + 4.6},${y - SH}"/>`
   : kind === 'widow' ? `<path class="${c}" d="M${x - SH},${y - SH} L${x + SH},${y + SH} M${x + SH},${y - SH} L${x - SH},${y + SH}"/>`
   : `<circle class="${c}" cx="${x - 2.6}" cy="${y}" r="${SH}"/><circle class="${c}" cx="${x + 2.6}" cy="${y}" r="${SH}"/>`; };
+function marriageEnd(e) {
+  if (!e.end || e.end.lv === 'rejected') return null;
+  const lv = [e.lv, CONF_LV.has(e.end.lv) ? e.end.lv : 'research'].sort((a, b) => LV_ORDER.indexOf(b) - LV_ORDER.indexOf(a))[0];
+  return S.mode === 'conf' && !CONF_LV.has(lv) ? null : { ...e.end, lv };
+}
 function drawEdges(cur, withChips) {
   const svg = $('edges'), top = $('edges-top');
   let maxX = 0;
@@ -1694,7 +1700,7 @@ function drawEdges(cur, withChips) {
     if (e.t === 'parent' || e.hide || e.t === 'identity' || LAY.exE.has(e.id)) continue;
     const a = cur.get(e.a), b = cur.get(e.b);
     const [l, r] = a.x <= b.x ? [a, b] : [b, a];
-    const cls = 'ln e-' + e.lv + ' ' + pc([e.a, e.b]);
+    const cls = 'ln e-' + e.lv + ' ' + pc([e.a, e.b]), end = marriageEnd(e);
     let mx, my;
     if (Math.abs(a.y - b.y) < 1 && (e.t === 'spouse' || e.t === 'identity') && adjacent(e.a, e.b)) {
       const y = l.y + CH / 2;
@@ -1703,11 +1709,11 @@ function drawEdges(cur, withChips) {
       mx = (lx + rx) / 2; my = y - 18;
       if (e.t === 'identity') continue;  // версии — в рамке, без линии
       out.push(`<line data-g="E${e.id}" data-k="m" class="${cls}" x1="${lx}" y1="${y}" x2="${mx - 9}" y2="${y}"/><line data-g="E${e.id}" data-k="m" class="${cls}" x1="${mx + 9}" y1="${y}" x2="${rx}" y2="${y}"/>`);
-      if (e.t === 'spouse') out.push(sign(e.end?.kind, mx, y, [e.a, e.b], e.lv));
+      if (e.t === 'spouse') out.push(sign(end?.kind, mx, y, [e.a, e.b], end?.lv || e.lv));
     } else if (Math.abs(a.y - b.y) < 1) {
       const br = BRK.get(e.id), t = br.y; mx = (br.l + br.r) / 2; my = t;
       out.push(`<path data-g="E${e.id}" class="${cls}" d="M${br.l},${l.y} V${t} ${e.t === 'spouse' ? `H${mx - 9} M${mx + 9},${t} ` : ''}H${br.r} V${r.y}"/>`);
-      if (e.t === 'spouse') out.push(sign(e.end?.kind, mx, t, [e.a, e.b], e.lv));
+      if (e.t === 'spouse') out.push(sign(end?.kind, mx, t, [e.a, e.b], end?.lv || e.lv));
     } else {
       const [u, d] = a.y < b.y ? [a, b] : [b, a];
       const x1 = u.x + CW / 2, y1 = u.y + CH, x2 = d.x + CW / 2, y2 = d.y;
@@ -2009,7 +2015,7 @@ function researchPane(p, d) {
   const cF = (c, extra = '') => pfHTML(c.id, c.text, c.docs, c.arts, esc(c.text) + extra, c.id);
   const roleOf = e => e.t === 'parent' ? (e.a === p.id ? 'ребёнок' : 'родитель') : T_NAME[e.t];
   const facts = d.all.filter(c => isDoc(c) && !neg(c) && !ctx(c)).sort((a, b) => (b.lv === 'doc2') - (a.lv === 'doc2')).map(c => cF(c)).join('') +
-    d.es.filter(e => e.lv.startsWith('doc')).map(e => { const o = other(e, p.id); return pfHTML('e:' + e.id + ':' + e.a + ':' + e.b, `${roleOf(e)}: ${pname(o)}`, e.docs, e.arts, `${roleOf(e)}: ${plink(o)}${e.end ? `<span class="w">${esc(e.end.text)}</span>` : ''}${e.why ? `<span class="w">${esc(e.why)}</span>` : ''}`); }).join('');
+    d.es.filter(e => e.lv.startsWith('doc')).map(e => { const o = other(e, p.id); return pfHTML('e:' + e.id + ':' + e.a + ':' + e.b, `${roleOf(e)}: ${pname(o)}`, e.docs, e.arts, `${roleOf(e)}: ${plink(o)}${e.why ? `<span class="w">${esc(e.why)}</span>` : ''}`); }).join('');
   const hs = (title, what, n, body) => `<div class="ph"><div class="hh ptg" role="button" tabindex="0" aria-expanded="true"><span>${title}</span>${n === null ? '' : `<small>${n}</small>`}<i class="chev"></i></div><div class="pb"><div class="what">${what}</div>${body || '<div class="pempty">Пока нет.</div>'}</div></div>`;
   const nf = d.all.filter(neg), rej = d.all.filter(c => c.lv === 'rejected' && !neg(c)), rejE = d.es.filter(e => e.lv === 'rejected'), cx = d.all.filter(c => ctx(c) && c.lv !== 'rejected');
   const rejH = rej.map(c => cF(c, c.why ? `<span class="w">${esc(c.why)}</span>` : '')).join('') + rejE.map(e => { const o = other(e, p.id); return pfHTML('e:' + e.id + ':' + e.a + ':' + e.b, `${roleOf(e)}: ${pname(o)}`, e.docs, e.arts, `${roleOf(e)}: ${plink(o)}${e.reason || e.why ? `<span class="w">${esc(e.reason || e.why)}</span>` : ''}`); }).join('');
