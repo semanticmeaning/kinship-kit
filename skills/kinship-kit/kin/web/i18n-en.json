@@ -978,5 +978,29 @@
 [
 "'Для показа цепочки нужно установить сторону родства.'",
 "'The side of the family must be identified to show the relationship path.'"
+],
+[
+"const BIRTH_PLACE_LABEL = {birth: 'Место рождения', baptism: 'Место крещения', registration: 'Приписка', 'parents-residence': 'Место родителей', origin: 'Происхождение', related: 'Связанное место'};",
+"const BIRTH_PLACE_LABEL = {birth: 'Birthplace', baptism: 'Baptism place', registration: 'Place of registration', 'parents-residence': 'Residence of parents', origin: 'Place of origin', related: 'Related place'};"
+],
+[
+"'Места по источникам'",
+"'Places from sources'"
+],
+[
+"'Сведения о рождении'",
+"'Birth evidence'"
+],
+[
+"'Оценка в карточке · '",
+"'Card estimate · '"
+],
+[
+"'Нет подтверждённых сведений о рождении.'",
+"'No confirmed birth evidence.'"
+],
+[
+"'Возраст в документе · '",
+"'Age in the document · '"
 ]
 ]

@@ -15,7 +15,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from . import __version__, document_links, edtf, feedback, identity_versions, relation_roles, site
+from . import __version__, birth_context, document_links, edtf, feedback, identity_versions, relation_roles, site
 from .store import Case, split_ids
 
 FAMILY_KINDS = {"family-oral", "family-tree", "letter", "photo"}
@@ -60,24 +60,7 @@ def _date(value: str, ok: bool, conflict: bool, lang: str) -> dict | None:
     return {"t": t, "y": a or b, "approx": approx, "conflict": conflict, "raw": t, "ok": ok}
 
 
-def _birth_subjects(case: Case, claim: dict, mentions: dict) -> set[str]:
-    """Родившиеся в конкретном утверждении: родители и свидетели не получают его дату и место."""
-    subjects = {case.resolve_person(pid) for pid in split_ids(claim["subject_person_ids"])}
-    linked = split_ids(claim.get("mention_ids"))
-    if not linked:
-        # Прежний формат: единственный субъект birth — сам родившийся. В группе порядок ролей не задаёт.
-        return subjects if len(subjects) == 1 else set()
-    sources = set(split_ids(claim.get("artifact_ids")))
-    roles = defaultdict(set)
-    for mid in linked:
-        m = mentions.get(mid, {})
-        if (m.get("artifact_id") not in sources or m.get("link_status") not in ("probable", "confirmed")
-                or not m.get("person_id")):
-            continue
-        pid = case.resolve_person(m["person_id"])
-        if pid in subjects:
-            roles[pid].add(m.get("role", ""))
-    return {pid for pid, values in roles.items() if values and values <= {"child", "subject"}}
+_birth_subjects = birth_context.subjects
 
 
 def _birth_field_claim(person: str, field: str, value: str, claims: list, raw: dict, subjects: dict) -> str | None:
@@ -310,6 +293,7 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
     links = document_links.load(case)
     pair_links = identity_versions.load(case)
     roles = relation_roles.load(case)
+    birth_contexts = birth_context.load(case)
     public = profile == "public"
     lang = case.config.get("language", "ru")
     reg_persons = case.index("persons")
@@ -588,7 +572,8 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
         if pid in visible and m.get("artifact_id") in sources and m.get("link_status") in ("probable", "confirmed"):
             written[pid].append(m["name_as_written"])
     birth_subjects = {cid: _birth_subjects(case, reg_claims[cid], mentions)
-                      for cid, c in claims.items() if c["type"] == "birth"}
+                      for cid, c in claims.items() if c["type"] in {"birth", "baptism"}}
+    published_claims = {c["id"]: c for c in pub["claims"]}
     persons = []
     for pid in sorted(visible):
         p, r = pmap[pid], reg_persons.get(pid, {})
@@ -607,6 +592,9 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
         places = p.get("places") or []
         place = next((value for value in places if _birth_field_claim(pid, "place", value, pc, reg_claims, birth_subjects)),
                      places[0] if places else "")
+        place_field = {"t": place, "ok": bool(_birth_field_claim(pid, "place", place, pc, reg_claims, birth_subjects))}
+        context = birth_context.build(pid, b, p["birth"], place_field, birth_contexts.get(pid, {}),
+                                      pc, published_claims, birth_subjects, lang)
         living = r.get("living_status", "unknown")
         persons.append({
             "id": pid, "gen": gen.get(pid, 0), "sex": sex_of[pid],
@@ -614,13 +602,14 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
             "cand": r.get("status", "candidate"), "direct": pid in direct, "line": line_of.get(pid), "comp": None,
             "name": clean_name(p["label"]), "full": p["label"], "written": "; ".join(dict.fromkeys(written[pid])),
             "variants": "; ".join(p.get("variants") or []), "nameOk": has_doc(arts), "b": b, "d": d,
-            "place": {"t": place, "ok": bool(_birth_field_claim(pid, "place", place, pc, reg_claims, birth_subjects))},
+            "place": place_field,
             "places": "; ".join(places),
             "juris": "", "occ": "; ".join(c["text"] for c in pc if c["type"] == "occupation"), "conf": "", "reported": "",
             "merge": "", "notes": "", "arts": arts, "docs": sum(1 for a in arts if a in sources and not fam_src(a)),
             "claims": [c["id"] for c in pc],
             "q": norm(" ".join([p["label"], "; ".join(p.get("variants") or []), " ".join(written[pid])]), aliases),
             "fam": fam_of.get(pid),
+            **context,
             **({"search": p["search"]} if p.get("search") else {}),
         })
 

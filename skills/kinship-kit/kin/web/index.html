@@ -2137,20 +2137,36 @@ function headHTML(p, sub) {
   return `<div class="phd"><div class="pava ${p.sex}${cls}"${st}><i></i></div><div><h2>${esc(p.name)}</h2>${sub ? `<div class="y">${esc(sub)}</div>` : ''}</div></div>`;
 }
 
+const BIRTH_PLACE_LABEL = {birth: 'Место рождения', baptism: 'Место крещения', registration: 'Приписка', 'parents-residence': 'Место родителей', origin: 'Происхождение', related: 'Связанное место'};
 function familyPane(p, d) {
-  const qN = d.Q.size, place = p.place?.t || (p.places || '').split(';')[0].replace(/\([^)]*\)/g, '').replace(/^\s*(\d{4}\s*:|род\.)\s*/, '').trim();
-  // жизнь по годам
+  const shown = x => !x.claim || (CL.has(x.claim) && claimShown(CL.get(x.claim)));
+  const places = (p.birth_places || (p.place?.t ? [{...p.place,role:p.place.ok?'birth':'related'}] : [])).filter(shown);
+  const labels = [...new Set(places.map(x => BIRTH_PLACE_LABEL[x.role] + ' · ' + x.t))];
+  const qN = d.Q.size, place = labels.length === 1 ? labels[0] : labels.length > 1 ? 'Места по источникам' : '';
+  // Источники остаются отдельными строками; оценка карточки не выбирает истинную версию.
   const rows = [], yl = dt => (dt.approx ? '≈' : '') + (dt.y || yearOf(dt.t) || '');
   const dtDot = dt => dt.conflict ? 'dw' : dt.ok ? 'd1' : 'df';
-  if (p.b) rows.push({ y: p.b.y || yearOf(p.b.t) || -1, o: 0, lab: yl(p.b), text: `${d.born}${/\d{2}\.\d{4}/.test(p.b.t) || /–|\//.test(p.b.t) ? ' ' + p.b.t : ''}${p.place?.t ? '; ' + p.place.t : ''}`, dot: dtDot(p.b) });
+  const source = cid => cid ? ' · ' + cid : '';
+  if (p.b?.options || p.birth_options) {
+    const dates = (p.b?.options || p.birth_options).filter(shown), distinct = new Set(dates.map(x => x.value));
+    const years = [...new Set(dates.map(x=>x.y).filter(x=>x!=null))].sort((a,b)=>a-b), y = years[0]??p.b?.y??9998;
+    rows.push({y,o:0,lab:years.join('/'),text:'Сведения о рождении',dot:distinct.size>1?'dw':''});
+    if (p.b?.estimate && S.mode !== 'conf') rows.push({y,o:0,lab:'',text:'Оценка в карточке · '+p.b.estimate,dot:''});
+    for (const v of dates) rows.push({y,o:0,lab:'',text:v.t+(v.note?' · '+v.note:'')+source(v.claim),dot:LVDOT[v.lv]||'dq',cid:v.claim});
+    if (!dates.length) rows.push({y,o:0,lab:'',text:'Нет подтверждённых сведений о рождении.',dot:''});
+  } else if (p.b) rows.push({ y: p.b.y || yearOf(p.b.t) || -1, o: 0, lab: yl(p.b), text: `${d.born}${/\d{2}\.\d{4}/.test(p.b.t) || /–|\//.test(p.b.t) ? ' ' + p.b.t : ''}`, dot: dtDot(p.b) });
+  for (const v of places) rows.push({y:v.year??p.b?.y??-1,o:0,lab:'',
+    text:BIRTH_PLACE_LABEL[v.role]+' · '+v.t+(v.date?' · '+v.date:'')+(v.note?' · '+v.note:'')+source(v.claim),
+    dot:['birth','baptism'].includes(v.role)&&v.claim?LVDOT[v.lv]||'dq':'',cid:v.claim});
+  for (const v of (p.ages||[]).filter(shown)) rows.push({y:v.year,o:1,lab:v.year,text:'Возраст в документе · '+v.text+source(v.claim),dot:LVDOT[v.lv]||'dq',cid:v.claim});
   if (p.d && p.d.t !== 'дата неизв.') rows.push({ y: p.d.y || yearOf(p.d.t) || 9999, o: 9, lab: yl(p.d), text: `${d.died}${/\d{2}\.\d{4}/.test(p.d.t) || /–|\//.test(p.d.t) ? ' ' + p.d.t : ''}`, dot: dtDot(p.d) });
   const seen = new Set();
   for (const c of d.all) { if (c.lv === 'rejected' || c.type === 'negative-search' || CTX_T.has(c.type)) continue;
-    if ((c.type === 'birth' || c.type === 'birth-place') && p.b) continue; if (c.type === 'death' && p.d && p.d.t !== 'дата неизв.') continue;
+    if ((c.type === 'birth' || c.type === 'birth-place') && (p.b || p.birth_options)) continue; if (c.type === 'death' && p.d && p.d.t !== 'дата неизв.') continue;
     if (!LIFE_T.has(c.type) && c.lv !== 'family') continue; if (seen.has(c.text)) continue; seen.add(c.text);
     const ys = (c.text.match(/\b(1[6-9]\d\d|20[0-2]\d)\b/g) || []).map(Number), y = ys.find(v => v !== p.b?.y) ?? ys[0] ?? null; rows.push({ y: y ?? 9998, o: 1, lab: y ?? '—', text: c.text, dot: LVDOT[c.lv] || 'df', cid: c.id }); }
   rows.sort((a, b) => a.y - b.y || a.o - b.o);
-  const life = rows.length ? `<div class="tl">${rows.map(r => `<span class="yr2">${r.lab}</span><span class="ev" title="${esc(r.text)}"${r.cid ? ` data-c="${r.cid}"` : ''}>${esc(r.text)}</span>${dot(r.dot)}`).join('')}</div>` : '<div class="pempty">Событий пока нет.</div>';
+  const life = rows.length ? `<div class="tl">${rows.map(r => `<span class="yr2">${r.lab}</span><span class="ev" title="${esc(r.text)}"${r.cid ? ` data-c="${r.cid}"` : ''}>${esc(r.text)}</span>${r.dot ? dot(r.dot) : '<span></span>'}`).join('')}</div>` : '<div class="pempty">Событий пока нет.</div>';
   // семья
   const person = (id, lv, key) => { const o = P.get(id), isV = verIds.has(id) || (key && verBy[key] && verBy[key].has(id)); return `<div class="pr${isV ? ' ver' : ''}"><button class="plink" data-go="${id}">${esc(o.name)}</button><span class="yrs">${esc(shortYrs(o))}</span>${dot(resIds.has(id) ? 'dq' : LVDOT[lv] || 'df')}</div>`; };
   const uniq = list => [...new Map(list.map(x => [x[0], x])).values()], sortY = list => list.sort((a, b) => (P.get(a[0]).b?.y ?? 9999) - (P.get(b[0]).b?.y ?? 9999));
@@ -2189,8 +2205,8 @@ function familyPane(p, d) {
   const files = docs.flatMap(x => x.f.map(f => ({ ...x, f, k: (D.arts[x.a]?.files.find(y => y.n === f) || {}).k })));
   const dKey = 'P:' + p.id; docIcons(dKey, 'Документы: ' + p.name, docs, []);
   files.sort((a, b) => (b.k === 'img') - (a.k === 'img'));
-  const shown = files.slice(0, 4), rest = files.length - shown.length;
-  const ths = shown.map(x => x.k === 'img' ? `<button class="thb" data-doc="${esc(dKey)}" aria-label="Открыть документы" style="background-image:url('docs/${encodeURIComponent(x.a)}/${encodeURIComponent(x.f)}')"></button>` : `<button class="thb" data-doc="${esc(dKey)}" aria-label="Открыть документы">${esc((x.f.split('.').pop() || '').toUpperCase())}</button>`).join('') + (rest > 0 ? `<button class="thb" data-doc="${esc(dKey)}" aria-label="Открыть все документы">+${rest}</button>` : '');
+  const shownFiles = files.slice(0, 4), rest = files.length - shownFiles.length;
+  const ths = shownFiles.map(x => x.k === 'img' ? `<button class="thb" data-doc="${esc(dKey)}" aria-label="Открыть документы" style="background-image:url('docs/${encodeURIComponent(x.a)}/${encodeURIComponent(x.f)}')"></button>` : `<button class="thb" data-doc="${esc(dKey)}" aria-label="Открыть документы">${esc((x.f.split('.').pop() || '').toUpperCase())}</button>`).join('') + (rest > 0 ? `<button class="thb" data-doc="${esc(dKey)}" aria-label="Открыть все документы">+${rest}</button>` : '');
   return headHTML(p, place) +
     (qN ? `<a class="pq-link" data-jump="q-open">${qN} ${plural(qN, 'открытый вопрос', 'открытых вопроса', 'открытых вопросов')}</a>` : '') +
     (p.story ? psec('', PI.story, 'Рассказ', '', `<div class="story">${p.story.map(t => `<p>${esc(t)}</p>`).join('')}</div>`) : '') +
