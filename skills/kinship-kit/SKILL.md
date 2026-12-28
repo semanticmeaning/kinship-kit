@@ -4,7 +4,7 @@ description: Генеалогическое исследование (бывши
 license: MIT (основано на ex-ussr-kinship-research © 2026 Denis Shiryaev)
 compatibility: Python 3.10+ (только стандартная библиотека), shell. Claude Code, Codex и другие клиенты с поддержкой Agent Skills.
 metadata:
-  version: "0.8.14"
+  version: "0.8.15"
   language: "ru"
   reply_language: "user"
 ---
@@ -65,6 +65,7 @@ python3 <папка этого навыка>/kin.py <команда>      # да
 | Ход задачи | `kin task start|block|review|done|close T-… [--reason …] [--evidence A-…]`; согласие пользователя — `kin task consent T-… --granted --by «Имя»` (только человек) |
 | Следующее действие | `kin next` — ранжирование с причинами; недоступное (платно без согласия, лимит попыток) — отдельно |
 | Поиск (и пустой) | `kin search add --task T-… --source … --query … --variants … --period 1880/1890 --result not-found --limits … --allowed … --disallowed … --repeat-when …`; проверить до поиска — `kin search check --source … --query …` |
+| Готовая локальная выдача поиска | `kin search import results.json --goal "…" --dry-run --json`, затем без `--dry-run`; исходная выдача + карточки/A + охват/S, без P/M/C/R. Форматы и повторы — `references/search-import.md` |
 | Решение по гипотезе | `kin hypothesis status H-… supported|weakened|parked|rejected|accepted --reason "…" [--reopen "…"]` |
 | Независимое ревью | `kin review request <ID> --for accepted|rejected|strongly-corroborated|merge` → другая роль: `kin review checklist <ID>`, `kin review submit V-… --verdict … --checked A-… --findings …` → при необходимости человек: `kin review decide V-… --by «Имя»` |
 | Запросы в архивы | `kin request add --recipient … --subject … --channel gov-portal --text requests/….md`, `kin request sent Q-… --date … --number …`, `kin request answer Q-… --artifacts A-…` |

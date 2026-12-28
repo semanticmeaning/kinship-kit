@@ -17,6 +17,12 @@ orenburg-chelyabinsk-verkhneuralsk, regional-routes-mari-pavlodar-uzbekistan и 
 Список файлов, SHA-256 исходников и границы новой проверки — `references/reference-verification.md` внутри навыка.
 Авторство и MIT сохранены; полная синхронизация с 1.46.0 или текущей версией upstream не заявляется.
 
+Локальный импорт поисковых находок (`kin/search_leads.py`, `references/search-import.md`) в 0.8.15
+выборочно адаптирован из `scripts/register_search.py` снимка 1.46.0 того же навыка (MIT, © 2026 Denis Shiryaev).
+Исходный SHA-256: `f1c13f9256ed3ab785018fa98abfd3f645c02a6b280fb7529d8e9f807f7cbc0f`.
+Сохранены идеи снимков-наводок, учёта охвата и повторного использования карточек; запись/откат и поля — native kin.
+Исходные клиенты сетевого поиска этим переносом не включены.
+
 Правила оценки результата и подготовки платного шага (`references/research-results.md`) выборочно адаптированы
 из [agentic-genealogy](https://github.com/kravtsovd/agentic-genealogy), commit
 `5558e99dcd306374647e0c7865882dd87f59ed16`, документы `docs/02-how-an-agent-misleads-you.md` и `docs/07-economics.md`.
