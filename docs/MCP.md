@@ -34,3 +34,10 @@ kin mcp config --client codex          --case ~/kinship-cases/ivanovy  # ~/.code
 каждый файл и `--config` проверяются по тем же папкам дела/`KIN_MCP_INBOX`, включая symlink.
 Без `--out` возвращается JSON выдачи. `--out` через MCP запрещён общим правилом записи вне управляемых команд;
 в терминале новый файл затем можно передать в `kin search import` (references/familysearch-fragments.md).
+
+## GWAR
+
+`kin search gwar access` проверяет доступ синтетическим запросом, не читая людей из дела.
+`kin search gwar places/surnames --input ...` работает локально; каждый вход проверяется по делу/KIN_MCP_INBOX.
+`search/volost/page --out ...` выполняются в терминале по общему правилу выходных путей. Cookies и сертификаты
+не передаются через MCP; общий системный TLS-контекст не меняется.

@@ -126,6 +126,8 @@ class Server:
         paths = [src] if src else []
         if cmd == "search" and sub == "familysearch":
             paths = list(ns.files) + ([ns.config] if ns.config else [])
+        if cmd == 'search' and sub == 'gwar' and ns.gwar_action in ('places', 'surnames'):
+            paths = list(ns.inputs)
         roots = [r for r in os.environ.get(INBOX_ENV, "").split(os.pathsep) if r.strip()]
         roots += [fixed or getattr(ns, "case", None) or getattr(ns, "case_global", None) or ""]
         for path in paths:

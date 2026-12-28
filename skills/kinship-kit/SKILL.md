@@ -4,7 +4,7 @@ description: Генеалогическое исследование (бывши
 license: MIT (основано на ex-ussr-kinship-research © 2026 Denis Shiryaev)
 compatibility: Python 3.10+ (только стандартная библиотека), shell. Claude Code, Codex и другие клиенты с поддержкой Agent Skills.
 metadata:
-  version: "0.8.17"
+  version: "0.8.18"
   language: "ru"
   reply_language: "user"
 ---
@@ -65,6 +65,7 @@ python3 <папка этого навыка>/kin.py <команда>      # да
 | Ход задачи | `kin task start|block|review|done|close T-… [--reason …] [--evidence A-…]`; согласие пользователя — `kin task consent T-… --granted --by «Имя»` (только человек) |
 | Следующее действие | `kin next` — ранжирование с причинами; недоступное (платно без согласия, лимит попыток) — отдельно |
 | Поиск (и пустой) | `kin search add --task T-… --source … --query … --variants … --period 1880/1890 --result not-found --limits … --allowed … --disallowed … --repeat-when …`; проверить до поиска — `kin search check --source … --query …` |
+| Первая мировая / GWAR | `kin search gwar access` → `kin search gwar search ... --out <приватный.json>` → `kin search import ... --goal ...`; [ww1-search.md](references/ww1-search.md). Неполная выдача/блокировка не означает отсутствия человека |
 | Готовая локальная выдача поиска | `kin search import results.json --goal "…" --dry-run --json`, затем без `--dry-run`; исходная выдача + карточки/A + охват/S, без P/M/C/R. Форматы и повторы — `references/search-import.md` |
 | Поиск в сохранённых фрагментах FamilySearch | `kin search familysearch fragment.json --surnames "…" --out results.json` → `kin search import`; форматы, охват и MCP — `references/familysearch-fragments.md` |
 | Решение по гипотезе | `kin hypothesis status H-… supported|weakened|parked|rejected|accepted --reason "…" [--reopen "…"]` |

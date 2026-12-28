@@ -181,3 +181,9 @@ test_fact_evidence.py продолжают защищать правила пр�
 - `site_check.py`, `web/check-site.js`, `layoutMetrics` в основном шаблоне: реальный браузер, галереи и матрица.
 - `tests/test_audit_site_transfer.py`: регрессии новых команд, приватности, доказательности и браузерных действий.
 - `docs/TRANSFER_STATUS.md`: состояние сверки и границы переносов; `references/site-explore.md`: настройки/проверки.
+
+## GWAR (0.8.18)
+
+`gwar.py` — checkpoint/поиск/выбранные страницы/offline-сравнение, `gwar_http.py` — bounded transport;
+`kin/ca/` — public certificates scoped к GWAR. CLI — `cmd_search_gwar` / parser в cli_workflow,
+MCP input bounds — mcp_server. `tests/test_gwar.py` — синтетические регрессии; методика — ww1-search.md.
