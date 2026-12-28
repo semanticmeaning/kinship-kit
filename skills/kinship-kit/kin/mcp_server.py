@@ -28,7 +28,7 @@ ALLOWED: dict[str, set[str] | None] = {
 }
 # ключи, которые указывают путь вне дела: запрещены даже у разрешённых команд
 PATH_FLAGS = {"out": "--out", "to": "--to", "target": "--target", "publish_to": "--publish-to", "dir": "--dir"}
-# файлы для source add / import-download и search import — из дела или KIN_MCP_INBOX (через os.pathsep):
+# входы source / search import / search familysearch — из дела или KIN_MCP_INBOX (через os.pathsep):
 # иначе агент мог бы забрать в дело любой файл машины (ключи, пароли) и вместе с делом отправить его в git
 INBOX_ENV = "KIN_MCP_INBOX"
 TERMINAL_ONLY = "команда пишет вне папки дела или запускает службу — её выполняет человек в терминале"
@@ -123,12 +123,15 @@ class Server:
                 return f"--case {other}: сервер работает с делом {fixed}"
         reads_input = cmd == "source" or (cmd == "search" and sub == "import")
         src = (getattr(ns, "file", None) or getattr(ns, "folder", None)) if reads_input else None
-        if src:
-            roots = [r for r in os.environ.get(INBOX_ENV, "").split(os.pathsep) if r.strip()]
-            roots += [fixed or getattr(ns, "case", None) or getattr(ns, "case_global", None) or ""]
-            if not any(r and _inside(src, r) for r in roots):
-                return (f"{src}: через MCP файлы берутся только из папки дела или папок {INBOX_ENV} — "
-                        "положите скан туда или добавьте источник в терминале")
+        paths = [src] if src else []
+        if cmd == "search" and sub == "familysearch":
+            paths = list(ns.files) + ([ns.config] if ns.config else [])
+        roots = [r for r in os.environ.get(INBOX_ENV, "").split(os.pathsep) if r.strip()]
+        roots += [fixed or getattr(ns, "case", None) or getattr(ns, "case_global", None) or ""]
+        for path in paths:
+            if not any(r and _inside(path, r) for r in roots):
+                return (f"{path}: через MCP файлы берутся только из папки дела или папок {INBOX_ENV} — "
+                        "положите вход туда или выполните команду в терминале")
         return ""
 
     def call(self, name: str, a: dict) -> tuple[str, bool]:
