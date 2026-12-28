@@ -4,7 +4,7 @@ description: Генеалогическое исследование (бывши
 license: MIT (основано на ex-ussr-kinship-research © 2026 Denis Shiryaev)
 compatibility: Python 3.10+ (только стандартная библиотека), shell. Claude Code, Codex и другие клиенты с поддержкой Agent Skills.
 metadata:
-  version: "0.8.13"
+  version: "0.8.14"
   language: "ru"
   reply_language: "user"
 ---
@@ -213,6 +213,18 @@ C: пояснение конкретной даты, роль места и во
 Не обещать полностью локальную обработку, если используется внешняя модель. Подробно — `references/privacy-and-safety.md`.
 
 # Справочники
+
+Дополнения 0.8.14 (выборочно из снимка 1.46.0, не полная синхронизация):
+
+- Метрическая страница/поиск по книге — `references/metric-books-scans.md`.
+- Официальная услуга и российские записи — `references/government-portals.md`, `references/russia-records-access.md`.
+- Подготовка беседы — `references/relatives-interview.md`, с сохранением происхождения и согласий.
+- Армения/Южный Кавказ, Германия/угон, Оренбург/Южный Урал, Марий Эл/Павлодар/Узбекистан — соответствующие
+  файлы в `references/README.md`; нынешние границы и наличие индекса не устанавливают охват документа.
+- Подходящий уже подключённый FamilySearch MCP — `references/familysearch-mcp.md`: сначала реальные схемы,
+  аккаунт, среда и выбранный scope. Справочник не устанавливает коннектор и не расширяет разрешения.
+- Даты, источники и ограничения проверки внешних сведений — `references/reference-verification.md`.
+
 
 `references/README.md` — указатель: доказательность (`evidence-protocol.md`), источники бывшего СССР
 (`source-strategy.md`, `seed-sources.md`), имена и административное деление (`ex-ussr-locale-guide.md`),

@@ -156,3 +156,8 @@ MCP-сервер: mcp_server.py → тот же kin отдельным проц�
 проверка. `web/index.html`: marriageInfoHTML, marriageEnd и пересчёт по режиму; переводы в i18n-en.json.
 Тесты — test_marriages.py (настройки, приватность, неизменность, настоящий Chrome RU/EN), прежние
 test_fact_evidence.py продолжают защищать правила прямых окончаний.
+
+
+**Методика и региональные маршруты.** `skills/kinship-kit/references/README.md` — индекс и native CLI-пример;
+`reference-verification.md` — снимок, атрибуция, исходные SHA-256 и границы актуализации девяти дополнений 0.8.14.
+Это документы; FamilySearch/региональные MCP не являются новыми реализованными коннекторами kin.

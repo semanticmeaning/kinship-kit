@@ -10,6 +10,13 @@
 Раздел «Возобновление дела» в `references/research-coordination.md` выборочно адаптирован из версии 1.46.0
 того же навыка (MIT, © 2026 Denis Shiryaev). Это не полная синхронизация всех справочников с этой версией.
 
+В 0.8.14 также выборочно адаптированы девять справочников снимка 1.46.0: metric-books-scans,
+government-portals, russia-records-access, relatives-interview, armenia-south-caucasus, germany-forced-labour,
+orenburg-chelyabinsk-verkhneuralsk, regional-routes-mari-pavlodar-uzbekistan и familysearch-mcp.
+Реестры и команды заменены на модель kin; внешние маршруты/ограничения проверены отдельно.
+Список файлов, SHA-256 исходников и границы новой проверки — `references/reference-verification.md` внутри навыка.
+Авторство и MIT сохранены; полная синхронизация с 1.46.0 или текущей версией upstream не заявляется.
+
 Правила оценки результата и подготовки платного шага (`references/research-results.md`) выборочно адаптированы
 из [agentic-genealogy](https://github.com/kravtsovd/agentic-genealogy), commit
 `5558e99dcd306374647e0c7865882dd87f59ed16`, документы `docs/02-how-an-agent-misleads-you.md` и `docs/07-economics.md`.

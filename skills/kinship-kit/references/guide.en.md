@@ -108,3 +108,13 @@ Distinguish (1) processing by the AI model the user chose; (2) sending data to t
 personal data, never search for living people; (3) publishing — only `kin site build --profile public`: living and
 possibly living people are hidden, internal fields are dropped, the build fails on a leaked name, e-mail, phone or local path.
 When in doubt, exclude (`kin update P-… publication=deny`). Paid actions and third-party services need the user's consent.
+
+
+## Additional research references (0.8.14)
+
+The [reference index](README.md) includes nine selected adaptations from the upstream 1.46.0 snapshot:
+reading parish scans, official services and Russian record access, family interviews, four regional guides,
+and working with an available FamilySearch connector. These additional guides are in Russian.
+The [verification record](reference-verification.md) distinguishes pages read on 28 December 2026 from
+unverified services, viewers and remote operations. A guide does not install or authorize a connector.
+Use kin registers and commands; legacy upstream scripts are not bundled commands.
