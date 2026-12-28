@@ -25,7 +25,8 @@ v1.11.0 (MIT, © 2026 Denis Shiryaev) и адаптированы. Лиценз�
 | `audit_evidence.py` | `kin audit` |
 | `init_case.py` | `kin init` |
 | `hash_artifact.py` | `kin source add` (sha256 автоматически) |
-| `register_search.py`, `gwar.py`, `familysearch*.py`, `build_pdf.py` | **ещё не перенесены** — упоминания `scripts/…` в справочниках относятся к исходному навыку |
+| `register_search.py` | `kin search import` — локальные выдачи manual/FamilySearch/GWAR; [форматы, охват и повторы](search-import.md) |
+| `gwar.py`, `familysearch*.py`, `build_pdf.py` | **ещё не перенесены** — упоминания `scripts/…` в справочниках относятся к исходному навыку |
 
 ## Что где читать
 
@@ -54,7 +55,7 @@ v1.11.0 (MIT, © 2026 Denis Shiryaev) и адаптированы. Лиценз�
 
 ## Фиксация результата в kin
 
-Новые справочники используют `registry/…` и CLI kin. Старые `audit_evidence.py`, `register_search.py`,
+Новые справочники используют `registry/…` и CLI kin. Локальная регистрация выдачи — [search-import.md](search-import.md). Старые `audit_evidence.py`, `register_search.py`,
 `familysearch.py` и названия прежних CSV не являются установленными командами этого набора.
 Чтение артефакта, разрешение личности, подтверждение родства и запись в удалённое древо — отдельные действия.
 

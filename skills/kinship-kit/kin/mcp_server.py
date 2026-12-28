@@ -28,7 +28,7 @@ ALLOWED: dict[str, set[str] | None] = {
 }
 # ключи, которые указывают путь вне дела: запрещены даже у разрешённых команд
 PATH_FLAGS = {"out": "--out", "to": "--to", "target": "--target", "publish_to": "--publish-to", "dir": "--dir"}
-# файлы для source add / import-download — только из папки дела и папок KIN_MCP_INBOX (через os.pathsep):
+# файлы для source add / import-download и search import — из дела или KIN_MCP_INBOX (через os.pathsep):
 # иначе агент мог бы забрать в дело любой файл машины (ключи, пароли) и вместе с делом отправить его в git
 INBOX_ENV = "KIN_MCP_INBOX"
 TERMINAL_ONLY = "команда пишет вне папки дела или запускает службу — её выполняет человек в терминале"
@@ -121,7 +121,8 @@ class Server:
             other = getattr(ns, dest, None)
             if other and fixed and not _same_path(other, fixed):
                 return f"--case {other}: сервер работает с делом {fixed}"
-        src = (getattr(ns, "file", None) or getattr(ns, "folder", None)) if cmd == "source" else None
+        reads_input = cmd == "source" or (cmd == "search" and sub == "import")
+        src = (getattr(ns, "file", None) or getattr(ns, "folder", None)) if reads_input else None
         if src:
             roots = [r for r in os.environ.get(INBOX_ENV, "").split(os.pathsep) if r.strip()]
             roots += [fixed or getattr(ns, "case", None) or getattr(ns, "case_global", None) or ""]

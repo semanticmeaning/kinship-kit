@@ -272,6 +272,16 @@ def cmd_search_add(args) -> int:
     return 0
 
 
+def cmd_search_import(args) -> int:
+    from .search_leads import import_leads
+    rep = import_leads(_case(args), Path(args.file), args.goal, _actor(args), args.task or "",
+                       args.new_basis or "", args.dry_run)
+    _out(args, rep, ("Проверка (без записи): " if args.dry_run else "Импорт: ")
+         + f"{rep['search_id']} [{rep['result']}], новых источников {rep['new_artifacts']}; "
+         + f"карточек {len(rep['lead_artifacts'])}. Личности и родство не назначены.")
+    return 0
+
+
 def cmd_search_check(args) -> int:
     case = _case(args)
     prev = workflow.similar_searches(case, args.source, args.query or "", args.period or "")
@@ -541,6 +551,14 @@ def add_commands(sub, common) -> None:
         p.add_argument("--" + opt.replace("_", "-"), dest=opt, required=opt in ("source", "result"))
     common(p)
     p.set_defaults(fn=cmd_search_add)
+    p = g.add_parser("import", help="Локальная выдача manual/FamilySearch/GWAR → наводки и журнал, без дублей")
+    p.add_argument("file")
+    p.add_argument("--goal", required=True)
+    p.add_argument("--task")
+    p.add_argument("--new-basis")
+    p.add_argument("--dry-run", action="store_true")
+    common(p)
+    p.set_defaults(fn=cmd_search_import)
     p = g.add_parser("check", help="Был ли уже такой безрезультатный поиск")
     p.add_argument("--source", required=True)
     p.add_argument("--query")
