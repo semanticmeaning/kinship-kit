@@ -37,12 +37,13 @@ def load(case: Case) -> dict[str, dict[str, list[dict]]]:
     for item, entries in links.items():
         prefix = f"site.document_links.{item}"
         if item in claims:
-            allowed = set(split_ids(claims[item].get("artifact_ids")))
+            allowed = set(split_ids(claims[item].get("artifact_ids")) + split_ids(claims[item].get("contradicting_artifact_ids")))
         elif item in rels:
             rel = rels[item]
-            allowed = set(split_ids(rel.get("supporting_artifact_ids")))
+            allowed = set(split_ids(rel.get("supporting_artifact_ids")) + split_ids(rel.get("contradicting_artifact_ids")))
             for cid in split_ids(rel.get("claim_ids")):
                 allowed.update(split_ids(claims.get(cid, {}).get("artifact_ids")))
+                allowed.update(split_ids(claims.get(cid, {}).get("contradicting_artifact_ids")))
         else:
             raise KinError(f"{prefix}: нет такого утверждения C или связи R")
         if not isinstance(entries, list):
@@ -60,7 +61,7 @@ def parse_entries(case: Case, entries: list, allowed: set, prefix: str, *, check
             raise KinError(f"{prefix}: допустимы только artifact, pdf_page, locator, note")
         aid = entry.get("artifact")
         if not isinstance(aid, str) or aid not in allowed or aid not in artifacts:
-            raise KinError(f"{prefix}: artifact должен быть источником, подтверждающим эту запись")
+            raise KinError(f"{prefix}: artifact должен быть источником этой записи (за или против)")
         file = artifacts[aid].get("file", "")
         path = (case.root / file).resolve()
         if not file or case.root / "sources" not in path.parents or not path.is_file():

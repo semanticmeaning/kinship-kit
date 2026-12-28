@@ -593,6 +593,8 @@ body.c2 .ava.photo { left: 3px; top: 3px; width: 24px; height: 24px; }
   .mm-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px calc(20px + env(safe-area-inset-bottom, 0px)); }
   .mm-sec { background: var(--tile); border-radius: 18px; padding: 12px; margin-bottom: 8px; }
   .mm-sec h3 { margin: 0 0 10px 4px; font-size: 13px; font-weight: 600; color: var(--ink); }
+  .mm-nav { display: flex; gap: 8px; margin-bottom: 8px; }
+  .mm-nav a { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--tile); color: var(--ink); font-size: 14px; text-decoration: none; }
   #mm-search { margin-bottom: 8px; }
   #mmenu #qwrap { position: static; }
   #mmenu #q { width: 100%; height: 48px; font-size: 16px; background: var(--tile); box-shadow: none; backdrop-filter: none; }
@@ -667,6 +669,8 @@ body.c2 .ava.photo { left: 3px; top: 3px; width: 24px; height: 24px; }
 .pava.M i { background: var(--av-m); }
 .pava.F i { background: var(--av-f); -webkit-mask-image: url(icons/female.png); mask-image: url(icons/female.png); }
 .pava.photo i { display: none; }
+#bar { flex-wrap: wrap; }
+#bar a.btn { color:var(--ink); text-decoration:none; display:inline-flex; align-items:center; }
 </style>
 </head>
 <body>
@@ -681,6 +685,8 @@ body.c2 .ava.photo { left: 3px; top: 3px; width: 24px; height: 24px; }
   <button class="btn" id="modetog" title="Что показывать: клик — следующий вариант"><span id="modetxt">Гипотезы поиска</span><svg class="modei" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
   <button class="btn" id="famtog" aria-pressed="false" title="Раскрасить карточки по семьям">По семьям<svg class="famx" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
   <button class="btn" id="langtog" title="English version">EN</button>
+  <a class="btn" id="indexlink" href="explore.html?view=index">Указатель</a>
+  <a class="btn" id="maplink" href="explore.html?view=map">Карта</a>
   <div id="fams" hidden></div>
 </div>
 
@@ -715,6 +721,7 @@ body.c2 .ava.photo { left: 3px; top: 3px; width: 24px; height: 24px; }
   <div class="mm-head"><b>Древо</b><button class="mx" id="mclose" aria-label="Закрыть меню"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></div>
   <div class="mm-body">
     <div id="mm-search"></div>
+    <nav class="mm-nav" aria-label="Меню"><a id="m-indexlink" href="explore.html?view=index">Указатель</a><a id="m-maplink" href="explore.html?view=map">Карта</a></nav>
     <div class="mm-sec"><h3>Что показывать</h3><div id="mm-mode"></div></div>
     <div class="mm-sec" id="mm-fam"></div>
       </div>
@@ -732,7 +739,8 @@ body.c2 .ava.photo { left: 3px; top: 3px; width: 24px; height: 24px; }
 
 <script>
 'use strict';
-const CW = 176, CH = 64, ROW = 144, VPAD = 8;
+const CW = 176, CH = 64, VPAD = 8;
+let ROW = 144;
 // расстояния между карточками по горизонтали (от края до края; у рамки версий — от края рамки)
 const PAIRGAP = 32;   // пара (брак, брак без записи, потенциальный супруг); с рамкой версий — 32 от края рамки
 const EXGAP = 64;     // прекращённый брак (развод/вдовство) у того, у кого браков несколько
@@ -772,7 +780,9 @@ fetch('tree.json', { cache: 'no-store' }).then(r => r.json()).then(d => { d.pers
 });
 
 // К4 (30.11.2026): круг в связях «родитель» (человек — свой предок) вешал раскладку — находим и скрываем самое слабое звено
+const coParentPair = e => e.t === 'spouse' && !!e.syn;
 function relationRole(e, id) {
+  if (coParentPair(e)) return 'родители общего ребёнка';
   if (e.rel === 'uncle-of') return e.a === id ? 'племянник / племянница' : 'дядя';
   return T_NAME[e.t];
 }
@@ -935,6 +945,10 @@ function rebuildParentPaths() {
   minGen = Math.min(...gs); maxGen = Math.max(...gs);
 }
 function init(data) {
+  $('indexlink').href = 'explore.' + PAGE_LANG + '.html?view=index';
+  $('maplink').href = 'explore.' + PAGE_LANG + '.html?view=map';
+  $('m-indexlink').href = $('indexlink').href;
+  $('m-maplink').href = $('maplink').href;
   D = data; ALIASES = D.meta.aliases || []; P = new Map(D.persons.map(p => [p.id, p])); E = D.edges;
   if (D.meta.title) document.title = D.meta.title;
   // переключатель языка: index.ru.html / index.en.html (данные одни и те же), выбор запоминается
@@ -976,6 +990,26 @@ function init(data) {
   if (S.sel) focusPerson(S.sel); else if (QS.get('fit') === 'all') fit(false); else if (isM()) focusPerson(D.meta.root, false); else fit(false, D.persons.filter(p => p.direct && VIS.has(p.id)).map(p => p.id));
   if (MODES.some(m => m[0] === QS.get('mode'))) setMode(QS.get('mode'), false);  // начальный режим сразу, без анимации перехода
   if (QS.get('check')) setTimeout(() => {
+    const pre = document.createElement('pre'); pre.id = 'chk'; pre.textContent = JSON.stringify(layoutMetrics()); document.body.appendChild(pre);
+  }, QS.get('mode') ? 2500 : 500);
+  if (QS.get('pcheck')) setTimeout(() => { const res = { n: 0, err: [], lost: [], emptyQ: 0 }; S.tab = 'person';
+    for (const p of D.persons) { if (p.pot) continue; S.sel = p.id; try { renderPanel(); res.n++; const seen = new Set([...$('pbody').querySelectorAll('[data-c]')].map(x => x.dataset.c));
+        for (const id of p.claims || []) { const c = CL.get(id); if (!c || seen.has(id) || !claimShown(c)) continue; if ((c.type === 'birth' || c.type === 'birth-place') && p.b) continue; if (c.type === 'death' && p.d) continue; res.lost.push([p.id, id, c.type, c.lv]); }
+      } catch (e) { res.err.push([p.id, String(e)]); } }
+    S.sel = null; S.tab = 'search'; renderPanel(); const pre = document.createElement('pre'); pre.id = 'pchk'; pre.hidden = true; pre.textContent = JSON.stringify(res); document.body.appendChild(pre); }, 600);
+  if (QS.get('min')) setMin(true);
+  if (QS.get('mopen')) { if (QS.get('mopen') === 'menu') openMenu(); if (QS.get('mopen') === 'search') $('t-search').click(); }
+  if (QS.get('lgclosed')) $('lgtog').click();
+  if (QS.get('view')) focusPerson(QS.get('view'), false);
+  if (QS.get('xpall')) { for (let i = 0; i < +QS.get('xpall'); i++) { [...VIS].forEach(id => { if (!P.get(id).pot) S.expanded.add(id); }); VIS = computeVisible(); } relayout(null, false); }
+  if (QS.get('ffilter')) { setFamMode(true, false); applyFamFilter(QS.get('ffilter')); renderFams(); relayout(null, false); }
+  if (QS.get('fam')) setFamMode(true, false);
+  if (QS.get('fbopen')) setTimeout(() => { S.tab = 'person'; document.querySelector('[data-giveopen]').click(); const el = $(QS.get('fbopen') === '1' ? 'fb-text' : QS.get('fbopen')); el.focus(); el.closest('.ps').scrollIntoView({ block: 'start' }); }, 700);
+  if (QS.get('z')) { const [k, x, y] = QS.get('z').split(',').map(Number); S.view = { k, x, y }; applyView(); }
+}
+
+// Проверяет всю текущую раскладку, независимо от масштаба/видимого окна.
+function layoutMetrics() {
     // Измеряем завершённую раскладку: таймер virtual-time может обогнать кадры анимации.
     ++anim; S.pos = LAY.pos; place(1, S.pos);
     const segs = [], curves = [];
@@ -989,6 +1023,11 @@ function init(data) {
         else if (c[0] === 'H') { segs.push({ g, x1: x, y1: y, x2: n[0], y2: y }); x = n[0]; } else { segs.push({ g, x1: x, y1: y, x2: n[0], y2: n[1] }); x = n[0]; y = n[1]; } }
     }
     const cards = [...LAY.pos].map(([id, p]) => ({ id, x: p.x, y: p.y }));
+    const cardOverlap = [], nonfinite = cards.filter(c => !Number.isFinite(c.x) || !Number.isFinite(c.y)).map(c => c.id);
+    for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) {
+      const a = cards[i], b = cards[j];
+      if (Math.abs(a.x - b.x) < CW - .5 && Math.abs(a.y - b.y) < CH - .5) cardOverlap.push([a.id, b.id]);
+    }
     const under = [], near = [], overlap = [];
     for (const sg of segs) {
       const x0 = Math.min(sg.x1, sg.x2), x1 = Math.max(sg.x1, sg.x2), y0 = Math.min(sg.y1, sg.y2), y1 = Math.max(sg.y1, sg.y2);
@@ -1007,26 +1046,9 @@ function init(data) {
     const mixed = []; { const fam = new Map(); for (const e of LAY.ve) if (e.t === 'parent') { const k = e.b; if (!fam.has(k)) fam.set(k, []); fam.get(k).push(e); }
       const byPs = new Map(); for (const [k, es] of fam) { const key = es.map(e => e.a).sort().join('+'); if (!byPs.has(key)) byPs.set(key, new Set()); byPs.get(key).add(parentDropLevel(es)); }
       for (const [k, v] of byPs) if (v.size > 1) mixed.push([k, [...v]]); }
-    const pre = document.createElement('pre'); pre.id = 'chk';
     const idLoose = LAY.ve.filter(e => e.t === 'identity' && !(LAY.FR.get(e.a) && LAY.FR.get(e.a) === LAY.FR.get(e.b))).map(e => [e.id, e.lv, e.a, e.b]);
     const vis = [...LAY.pos.keys()], notAllowed = vis.filter(id => P.has(id) && !allowed(P.get(id)));
-    pre.textContent = JSON.stringify({ vis, notAllowed, idLoose, lonely: lonely.length, lonelyEx: lonely, mixed, segs: segs.length, curves, under: under.length, near: near.length, overlap: overlap.length, underEx: under.slice(0, 12), nearEx: near.slice(0, 12), overlapEx: overlap.slice(0, 12) });
-    document.body.appendChild(pre);
-  }, QS.get('mode') ? 2500 : 500);  // после смены режима — дождаться перерисовки
-  if (QS.get('pcheck')) setTimeout(() => { const res = { n: 0, err: [], lost: [], emptyQ: 0 }; S.tab = 'person';
-    for (const p of D.persons) { if (p.pot) continue; S.sel = p.id; try { renderPanel(); res.n++; const seen = new Set([...$('pbody').querySelectorAll('[data-c]')].map(x => x.dataset.c));
-        for (const id of p.claims || []) { const c = CL.get(id); if (!c || seen.has(id) || !claimShown(c)) continue; if ((c.type === 'birth' || c.type === 'birth-place') && p.b) continue; if (c.type === 'death' && p.d) continue; res.lost.push([p.id, id, c.type, c.lv]); }
-      } catch (e) { res.err.push([p.id, String(e)]); } }
-    S.sel = null; S.tab = 'search'; renderPanel(); const pre = document.createElement('pre'); pre.id = 'pchk'; pre.hidden = true; pre.textContent = JSON.stringify(res); document.body.appendChild(pre); }, 600);
-  if (QS.get('min')) setMin(true);
-  if (QS.get('mopen')) { if (QS.get('mopen') === 'menu') openMenu(); if (QS.get('mopen') === 'search') $('t-search').click(); }
-  if (QS.get('lgclosed')) $('lgtog').click();
-  if (QS.get('view')) focusPerson(QS.get('view'), false);
-  if (QS.get('xpall')) { for (let i = 0; i < +QS.get('xpall'); i++) { [...VIS].forEach(id => { if (!P.get(id).pot) S.expanded.add(id); }); VIS = computeVisible(); } relayout(null, false); }
-  if (QS.get('ffilter')) { setFamMode(true, false); applyFamFilter(QS.get('ffilter')); renderFams(); relayout(null, false); }
-  if (QS.get('fam')) setFamMode(true, false);
-  if (QS.get('fbopen')) setTimeout(() => { S.tab = 'person'; document.querySelector('[data-giveopen]').click(); const el = $(QS.get('fbopen') === '1' ? 'fb-text' : QS.get('fbopen')); el.focus(); el.closest('.ps').scrollIntoView({ block: 'start' }); }, 700);
-  if (QS.get('z')) { const [k, x, y] = QS.get('z').split(',').map(Number); S.view = { k, x, y }; applyView(); }
+    return { vis, notAllowed, idLoose, lonely: lonely.length, lonelyEx: lonely, mixed, segs: segs.length, curves, under: under.length, near: near.length, overlap: overlap.length, underEx: under.slice(0, 12), nearEx: near.slice(0, 12), overlapEx: overlap.slice(0, 12), cardOverlap, nonfinite };
 }
 
 // версия схемы и последнее изменение данных (подпись чата из коммита — см. CLAUDE.md, правило «Подпись»)
@@ -1161,7 +1183,7 @@ function layout(vis) {
       const [a, b] = ps;
       if (ve.some(e => (e.t === 'spouse' || e.t === 'identity') && ((e.a === a && e.b === b) || (e.a === b && e.b === a)))) continue;
       const same = P.get(a).sex === P.get(b).sex && P.get(a).sex !== 'U';
-      ve.push(derivedEdge({ id: 'SYN-' + a + '-' + b, a, b, t: same ? 'identity' : 'spouse', lv: 'research' }, es, 'Общая линия построена по родительским связям.'));
+      ve.push(derivedEdge({ id: 'SYN-' + a + '-' + b, a, b, t: same ? 'identity' : 'spouse', lv: 'research' }, es, 'Общая линия построена по родительским связям. Самостоятельная связь о браке не установлена.'));
     } }
   // блоки: супруги и «возможно, одно лицо» в одном колене стоят рядом
   const parent = new Map(ids.map(i => [i, i]));
@@ -1655,6 +1677,7 @@ const L2 = g => LINE2 + (L2X.get(g) || 0);
 const GY = (g, ln = 0) => { let y = (g - minGen) * ROW + 40; for (const t of TWO) if (t < g) y += L2(t); return y + ln * L2(g); };
 // уровни шин детей в промежутке между коленами: 24…64 над карточкой через 8 (не ближе 16 к карточкам), крайний — 16
 const BUS = [24, 32, 40, 48, 56, 64, 16, 28, 36, 44, 52, 60, 20];  // после семи уровней — промежуточные через четыре
+const busOffset = track => track < BUS.length ? BUS[track] : 64 + 8 * (track - BUS.length + 1);
 const pc = ids => ids.map(i => 'p-' + i).join(' ');
 // знак брака по стандарту генограмм: кольца — действующий, «//» — развод, «×» — вдовство
 const SH = 3.4;  // половина высоты знака = радиус кольца
@@ -1672,7 +1695,7 @@ function drawEdges(cur, withChips) {
   let maxX = 0;
   const maxY = GY(maxGen) + ROW + (TWO.has(maxGen) ? L2(maxGen) : 0) + 80;
   for (const q of cur.values()) maxX = Math.max(maxX, q.x + CW + 200);
-  for (const el of [svg, top]) { el.setAttribute('width', maxX); el.setAttribute('height', maxY); }
+  for (const el of [svg, top]) { el.setAttribute('width', Math.max(1, maxX)); el.setAttribute('height', maxY); }
   const out = [], over = ['<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs>'];
   const chips = [];
   for (let g = minGen; g <= maxGen; g++) if ((g - minGen) % 2 === 0) out.push(`<rect class="band" x="-100000" y="${GY(g) - 40}" width="200000" height="${ROW + (TWO.has(g) ? L2(g) : 0)}"/>`);
@@ -1696,7 +1719,7 @@ function drawEdges(cur, withChips) {
     const ps = u.ex.list.map(id => cur.get(id)), p = cur.get(u.exP), x0 = Math.min(...ps.map(q => q.x)) - VPAD, x1 = Math.max(...ps.map(q => q.x)) + CW + VPAD, y0 = p.y - VPAD, ids = [u.exP, ...u.ex.list];
     out.push(`<rect class="xframe ${pc(ids)}" x="${x0 + .5}" y="${y0 + .5}" width="${x1 - x0 - 1}" height="${CH + 2 * VPAD - 1}" rx="23.5"/>`);
     const y = p.y + CH / 2, mx = (x1 + p.x) / 2;
-    out.push(`<line data-g="X${u.exP}" data-k="m" class="ln e-${u.ex.lv} ${pc(ids)}" x1="${x1}" y1="${y}" x2="${mx - 9}" y2="${y}"/><line data-g="X${u.exP}" data-k="m" class="ln e-${u.ex.lv} ${pc(ids)}" x1="${mx + 9}" y1="${y}" x2="${p.x}" y2="${y}"/>`);
+    out.push(`<line data-g="X${u.exP}" data-k="m" class="ln e-${u.ex.lv} ${pc(ids)}" x1="${x1}" y1="${y}" x2="${marriage ? mx - 9 : mx}" y2="${y}"/><line data-g="X${u.exP}" data-k="m" class="ln e-${u.ex.lv} ${pc(ids)}" x1="${marriage ? mx + 9 : mx}" y1="${y}" x2="${p.x}" y2="${y}"/>`);
     out.push(sign(u.ex.kind, mx, y, ids, u.ex.lv)); }
   for (const id of LAY.lone) { const q = cur.get(id); out.push(`<rect class="vframe ${pc([id])}" x="${q.x - VPAD + .5}" y="${q.y - VPAD + .5}" width="${CW + 2 * VPAD - 1}" height="${CH + 2 * VPAD - 1}" rx="23.5"/>`); }
   const SL = id => FR.has(id) ? { l: FR.get(id).l, r: FR.get(id).r, k: FR.get(id).ids[0], id } : { l: cur.get(id).x, r: cur.get(id).x + CW, k: id, id };
@@ -1708,7 +1731,10 @@ function drawEdges(cur, withChips) {
     if (slots.length === 2) {
       const [u, v] = slots, a = cur.get(u.id), b = cur.get(v.id);
       const between = [...cur.values()].some(q => Math.abs(q.y - a.y) < 1 && q.x + CW > u.r + 1 && q.x < v.l - 1);
-      if (Math.abs(a.y - b.y) < 1 && LAY.unitOf.get(u.id) === LAY.unitOf.get(v.id) && !between) return [[(u.r + v.l) / 2, a.y + CH / 2 + 7]];
+      if (Math.abs(a.y - b.y) < 1 && LAY.unitOf.get(u.id) === LAY.unitOf.get(v.id) && !between) {
+        const pair = ve.find(e => e.t === 'spouse' && ((e.a === u.id && e.b === v.id) || (e.a === v.id && e.b === u.id)));
+        return [[(u.r + v.l) / 2, a.y + CH / 2 + (pair && coParentPair(pair) ? 0 : 7)]];
+      }
     }
     return slots.map(sl => FR.has(sl.id) && ps.filter(x => FR.get(x) === FR.get(sl.id)).length > 1 ? [(sl.l + sl.r) / 2, FR.get(sl.id).b] : [cur.get(sl.id).x + CW / 2, cur.get(sl.id).y + CH]);
   };
@@ -1781,9 +1807,6 @@ function drawEdges(cur, withChips) {
     const need = 8 * Math.max(0, ends.length - 1);
     if ((L2X.get(g) || 0) !== need) { L2X.set(g, need); grow = true; }
   }
-  // К4: высота колена и раскладка могут «качаться» (данные с кругом 29.11 — бесконечный relayout) — не больше 6 повторов подряд
-  if (grow && GROW_N++ < 6) setTimeout(() => { GROWING = true; relayout(null, false); GROWING = false; });
-  else if (grow) console.warn('Колена не устоялись за 6 перерисовок — оставлено как есть');
   // скобки над рядом (двоюродные, родство, несоседние супруги): свой уровень в промежутке, вертикали — в стороне от центра карточки
   const BRK = new Map(), side = new Map();
   for (const e of ve) {
@@ -1802,15 +1825,20 @@ function drawEdges(cur, withChips) {
     for (const f of list) {
       let t = ends.findIndex(x => x < f.l - 32);
       if (t < 0) { t = ends.length; ends.push(0); }
-      ends[t] = f.r; f.track = t % BUS.length;
+      ends[t] = f.r; f.track = t;
     }
+    const need = 144 + 8 * Math.max(0, ends.length - BUS.length);
+    if (need > ROW) { ROW = need; grow = true; }
   }
-  for (const br of BRK.values()) br.y = br.cy - BUS[br.track];
+  // К4: высота колена и раскладка могут «качаться» (данные с кругом 29.11 — бесконечный relayout) — не больше 6 повторов подряд
+  if (grow && GROW_N++ < 6) setTimeout(() => { GROWING = true; relayout(null, false); GROWING = false; });
+  else if (grow) console.warn('Колена не устоялись за 6 перерисовок — оставлено как есть');
+  for (const br of BRK.values()) br.y = br.cy - busOffset(br.track);
   // из брака — один ствол по самой сильной связи среди детей; общие части у братьев/сестёр совпадают (ветвление);
   // отвод от шины к ребёнку — по типу его собственной связи. Каждый путь помечен родителями и ребёнком — выделяется только он.
   // вертикали стволов всех семей — чтобы отвод к ребёнку не лёг на ствол соседней семьи (тогда отвод сдвигается на 16 по верху карточки)
   const trunks = [];
-  for (const f of fams.values()) { f.busY = f.inner ? f.busIn : f.ref - BUS[f.track];
+  for (const f of fams.values()) { f.busY = f.inner ? f.busIn : f.ref - busOffset(f.track);
     f.origins.forEach(([ox, oy], i) => { const j = f.ojog[i]; if (j) trunks.push([f, ox, oy, j.jy], [f, j.fx, j.jy, f.busY]); else trunks.push([f, ox, oy, f.busY]); }); }
   const clash = (f, x, y0, y1) => trunks.some(([h, tx, a, b]) => h !== f && Math.abs(tx - x) < 2 && Math.min(y1, Math.max(a, b)) - Math.max(y0, Math.min(a, b)) > 1);
   for (const br of BRK.values()) for (const k of ['l', 'r']) { let n = 0; while (n++ < 6 && clash(null, br[k], br.y, br.cy)) br[k] += k === 'l' ? 8 : -8; }
@@ -1854,7 +1882,7 @@ function drawEdges(cur, withChips) {
     if (e.t === 'parent' || e.hide || e.t === 'identity' || LAY.exE.has(e.id)) continue;
     const a = cur.get(e.a), b = cur.get(e.b);
     const [l, r] = a.x <= b.x ? [a, b] : [b, a];
-    const cls = 'ln e-' + e.lv + ' ' + pc([e.a, e.b]), end = marriageEnd(e);
+    const cls = 'ln e-' + e.lv + ' ' + pc([e.a, e.b]), end = marriageEnd(e), marriage = e.t === 'spouse' && !coParentPair(e);
     let mx, my;
     if (Math.abs(a.y - b.y) < 1 && (e.t === 'spouse' || e.t === 'identity') && adjacent(e.a, e.b)) {
       const y = l.y + CH / 2;
@@ -1862,12 +1890,12 @@ function drawEdges(cur, withChips) {
       const lx = FR.has(li) && !FR.get(li).ids.includes(ri) ? FR.get(li).r : l.x + CW, rx = FR.has(ri) && !FR.get(ri).ids.includes(li) ? FR.get(ri).l : r.x;
       mx = (lx + rx) / 2; my = y - 18;
       if (e.t === 'identity') continue;  // версии — в рамке, без линии
-      out.push(`<line data-g="E${e.id}" data-k="m" class="${cls}" x1="${lx}" y1="${y}" x2="${mx - 9}" y2="${y}"/><line data-g="E${e.id}" data-k="m" class="${cls}" x1="${mx + 9}" y1="${y}" x2="${rx}" y2="${y}"/>`);
-      if (e.t === 'spouse') out.push(sign(end?.kind, mx, y, [e.a, e.b], end?.lv || e.lv));
+      out.push(`<line data-g="E${e.id}" data-k="m" class="${cls}" x1="${lx}" y1="${y}" x2="${marriage ? mx - 9 : mx}" y2="${y}"/><line data-g="E${e.id}" data-k="m" class="${cls}" x1="${marriage ? mx + 9 : mx}" y1="${y}" x2="${rx}" y2="${y}"/>`);
+      if (marriage) out.push(sign(end?.kind, mx, y, [e.a, e.b], end?.lv || e.lv));
     } else if (Math.abs(a.y - b.y) < 1) {
       const br = BRK.get(e.id), t = br.y; mx = (br.l + br.r) / 2; my = t;
-      out.push(`<path data-g="E${e.id}" class="${cls}" d="M${br.l},${l.y} V${t} ${e.t === 'spouse' ? `H${mx - 9} M${mx + 9},${t} ` : ''}H${br.r} V${r.y}"/>`);
-      if (e.t === 'spouse') out.push(sign(end?.kind, mx, t, [e.a, e.b], end?.lv || e.lv));
+      out.push(`<path data-g="E${e.id}" class="${cls}" d="M${br.l},${l.y} V${t} ${marriage ? `H${mx - 9} M${mx + 9},${t} ` : ''}H${br.r} V${r.y}"/>`);
+      if (marriage) out.push(sign(end?.kind, mx, t, [e.a, e.b], end?.lv || e.lv));
     } else {
       const [u, d] = a.y < b.y ? [a, b] : [b, a];
       const x1 = u.x + CW / 2, y1 = u.y + CH, x2 = d.x + CW / 2, y2 = d.y;
@@ -1887,7 +1915,7 @@ function drawEdges(cur, withChips) {
     const b = document.createElement('button');
     const rej = e.lv === 'rejected';
     b.className = 'chip' + (rej ? ' rej' : '');
-    const label = text || (rej ? 'отброшено' : e.t === 'identity' ? 'одно лицо?' : (e.need ? 'нужно: ' + e.need : T_NAME[e.t] + '?'));
+    const label = text || (rej ? 'отброшено' : e.t === 'identity' ? 'одно лицо?' : (e.need ? 'нужно: ' + e.need : coParentPair(e) ? 'общий ребёнок' : T_NAME[e.t] + '?'));
     b.textContent = label; b.title = (rej ? e.reason : e.need) || e.why || '';
     b.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
     b.onclick = ev => { ev.stopPropagation(); showEdge(e); };
@@ -2057,10 +2085,14 @@ const SAVED_PAGE = /\.[xs]?html?\.txt$/i;
 const viewable = docs => (docs || []).map(d => ({ ...d, f: d.f.filter(f => !(SAVED_PAGE.test(f) && D.arts[d.a]?.urls?.length)) })).filter(d => d.f.length);
 const docPage = d => Number.isSafeInteger(d.pdf_page) && d.pdf_page > 0 ? d.pdf_page : null;
 function docIcons(key, title, docs, arts) {
+  const item = CL.get(key) || E.find(e => key === e.id || key.startsWith('e:' + e.id + ':'));
+  const against = new Set(item?.against || []), supporting = new Set(item?.arts || arts || []);
+  arts = [...new Set([...(arts || []), ...(item?.against || []), ...(docs || []).map(d => d.a)])];
   docs = viewable(docs);
   const files = docs.reduce((n, d) => n + d.f.length, 0);
   const urls = [...new Set((arts || []).flatMap(a => (D.arts[a]?.urls || []).map(u => a + '\t' + u)))].map(x => x.split('\t'));
-  DOCREF.set(key, { title, docs: docs || [], urls });
+  const roles = new Map(arts.filter(a => against.has(a)).map(a => [a, supporting.has(a) ? 'Источник за и против' : 'Опровергающий источник']));
+  DOCREF.set(key, { title, docs: docs || [], urls, roles });
   return (files ? `<button class="ic" data-doc="${esc(key)}" title="Документы: ${files}" aria-label="Документы: ${files}">${ICON_DOC}${files > 1 ? `<span class="n">${files}</span>` : ''}</button>` : '') +
     (urls.length ? `<button class="ic" data-ext="${esc(key)}" title="${urls.length > 1 ? 'Источники на внешних сайтах' : 'Открыть источник на внешнем сайте'}" aria-label="Внешний источник">${ICON_EXT}${urls.length > 1 ? `<span class="n">${urls.length}</span>` : ''}</button>` : '');
 }
@@ -2173,12 +2205,12 @@ function familyPane(p, d) {
     if (p.b?.estimate && S.mode !== 'conf') rows.push({y,o:0,lab:'',text:'Оценка в карточке · '+p.b.estimate,dot:''});
     for (const v of dates) rows.push({y,o:0,lab:'',text:v.t+(v.note?' · '+v.note:'')+source(v.claim),dot:LVDOT[v.lv]||'dq',cid:v.claim});
     if (!dates.length) rows.push({y,o:0,lab:'',text:'Нет подтверждённых сведений о рождении.',dot:''});
-  } else if (p.b) rows.push({ y: p.b.y || yearOf(p.b.t) || -1, o: 0, lab: yl(p.b), text: `${d.born}${/\d{2}\.\d{4}/.test(p.b.t) || /–|\//.test(p.b.t) ? ' ' + p.b.t : ''}`, dot: dtDot(p.b) });
+  } else if (p.b) rows.push({ y: p.b.y || yearOf(p.b.t) || -1, o: 0, lab: yl(p.b), text: `${d.born}${/\d{2}\.\d{4}/.test(p.b.t) || /–|\//.test(p.b.t) ? ' ' + p.b.t : ''}`, dot: dtDot(p.b), cid: p.b.claim });
   for (const v of places) rows.push({y:v.year??p.b?.y??-1,o:0,lab:'',
     text:BIRTH_PLACE_LABEL[v.role]+' · '+v.t+(v.date?' · '+v.date:'')+(v.note?' · '+v.note:'')+source(v.claim),
     dot:['birth','baptism'].includes(v.role)&&v.claim?LVDOT[v.lv]||'dq':'',cid:v.claim});
   for (const v of (p.ages||[]).filter(shown)) rows.push({y:v.year,o:1,lab:v.year,text:'Возраст в документе · '+v.text+source(v.claim),dot:LVDOT[v.lv]||'dq',cid:v.claim});
-  if (p.d && p.d.t !== 'дата неизв.') rows.push({ y: p.d.y || yearOf(p.d.t) || 9999, o: 9, lab: yl(p.d), text: `${d.died}${/\d{2}\.\d{4}/.test(p.d.t) || /–|\//.test(p.d.t) ? ' ' + p.d.t : ''}`, dot: dtDot(p.d) });
+  if (p.d && p.d.t !== 'дата неизв.') rows.push({ y: p.d.y || yearOf(p.d.t) || 9999, o: 9, lab: yl(p.d), text: `${d.died}${/\d{2}\.\d{4}/.test(p.d.t) || /–|\//.test(p.d.t) ? ' ' + p.d.t : ''}${source(p.d.claim)}`, dot: dtDot(p.d), cid: p.d.claim });
   const seen = new Set();
   for (const c of d.all) { if (c.lv === 'rejected' || c.type === 'negative-search' || CTX_T.has(c.type)) continue;
     if ((c.type === 'birth' || c.type === 'birth-place') && (p.b || p.birth_options)) continue; if (c.type === 'death' && p.d && p.d.t !== 'дата неизв.') continue;
@@ -2358,10 +2390,11 @@ async function sendFeedback(form) {
 function showEdge(e) {
   S.tab = 'person'; S.ptab = 'research'; S.sel = null;
   renderPanel();
-  const arts = (e.arts || []).map(artLine).join('');
-  $('pbody').innerHTML = `<h2>${e.lv === 'rejected' ? 'Отброшенная связь' : 'Гипотеза'}: ${T_NAME[e.t]}</h2>
+  const arts = (e.externalArts || e.arts || []).map(artLine).join('');
+  const label = coParentPair(e) ? 'родители общего ребёнка' : T_NAME[e.t];
+  $('pbody').innerHTML = `<h2>${e.lv === 'rejected' ? 'Отброшенная связь' : 'Гипотеза'}: ${label}</h2>
     <div class="fact">${plink(e.a)} — ${plink(e.b)}</div>
-    ${cellHTML('e:' + e.id + ':' + e.a + ':' + e.b, `${T_NAME[e.t]}: ${pname(e.a)} — ${pname(e.b)}`, e.docs, e.arts, `<span class="lv lv-${e.lv}">${LV_NAME[e.lv]}</span>${esc(e.why || '')}${pairDocumentMessage(e.pair_binding, e.docs) ? `<div class="fact">${pairDocumentMessage(e.pair_binding, e.docs)}</div>` : ''}`)}
+    ${cellHTML('e:' + e.id + ':' + e.a + ':' + e.b, `${label}: ${pname(e.a)} — ${pname(e.b)}`, e.docs, e.externalArts || e.arts, `<span class="lv lv-${e.lv}">${LV_NAME[e.lv]}</span>${esc(e.why || '')}${pairDocumentMessage(e.pair_binding, e.docs) ? `<div class="fact">${pairDocumentMessage(e.pair_binding, e.docs)}</div>` : ''}`)}
     ${e.need ? `<div class="fact"><span class="need">${esc(e.need)}</span></div>` : ''}${e.reason ? `<div class="fact"><span class="reason">${esc(e.reason)}</span></div>` : ''}
     ${arts ? `<h3>Источники (шифры)</h3>${arts}` : ''}`;
   if (innerWidth <= 760) setMin(false);
@@ -2370,10 +2403,10 @@ function showEdge(e) {
 function openExt(key, btn) {
   const ref = DOCREF.get(key); if (!ref) return;
   document.querySelectorAll('.menu').forEach(m => m.remove());
-  if (ref.urls.length === 1) { window.open(ref.urls[0][1], '_blank', 'noopener'); return; }
+  if (ref.urls.length === 1 && !ref.roles?.size) { window.open(ref.urls[0][1], '_blank', 'noopener'); return; }
   const m = document.createElement('div'); m.className = 'menu';
   m.innerHTML = ref.urls.map(([a, u]) => { let host = u; try { host = new URL(u).hostname; } catch (e) {}
-    return `<a href="${esc(u)}" target="_blank" rel="noopener">${esc((D.arts[a]?.title || a).slice(0, 80))}<small>${esc(host)}</small></a>`; }).join('');
+    return `<a href="${esc(u)}" target="_blank" rel="noopener">${esc((D.arts[a]?.title || a).slice(0, 80))}<small>${esc(host)}</small>${ref.roles?.has(a) ? `<small>${esc(ref.roles.get(a))}</small>` : ''}</a>`; }).join('');
   btn.parentElement.appendChild(m);
 }
 // галерея документов
@@ -2411,6 +2444,7 @@ function showDoc(k) {
   $('vcap').innerHTML = `<b>${esc(a.title || g.a)}</b><br><span class="c">${esc([a.repo, a.ref].filter(Boolean).join(', '))}${a.date ? ' · ' + esc(a.date) : ''} · документ ${gi + 1} из ${G.length}${g.k === 'pdf' ? ` · <a href="${url}" target="_blank" rel="noopener">открыть PDF в новой вкладке</a>` : ''}</span>` +
     (g.k === 'pdf' ? `<br><span class="c">${page ? 'Страница PDF: ' + page : 'Страница PDF не указана'}</span>` : '') +
     (g.locator ? `<br><span class="c">Локатор: ${esc(g.locator)}</span>` : '') +
+    (g.role ? `<br><span class="c doc-role">${g.role === 'contradicting' ? 'Опровергающий источник' : g.role === 'supporting+contradicting' ? 'Источник за и против' : 'Подтверждающий источник'}</span>` : '') +
     (g.note ? `<br><span class="c">${esc(g.note)}</span>` : '') +
     (a.where ? `<br><span class="c">Где именно: ${esc(a.where.length > 400 ? a.where.slice(0, 400) + '…' : a.where)}</span>` : '') +
     (a.urls && a.urls[0] ? `<br><a href="${esc(a.urls[0])}" target="_blank" rel="noopener">Открыть на сайте источника ↗</a>` : '');

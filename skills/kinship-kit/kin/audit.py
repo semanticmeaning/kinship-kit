@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 
-from . import birth_context, document_links, edtf, identity_versions, marriages, relation_roles
+from . import birth_context, document_index, document_links, edtf, identity_versions, marriages, place_map, relation_roles
 from .store import REGISTERS, Case, KinError, sha256_file, split_ids
 
 CORROBORATED = {"corroborated", "strongly-corroborated"}
@@ -392,6 +392,8 @@ def run(case: Case) -> dict:
         relation_roles.load(case)
         birth_context.load(case)
         marriages.load(case)
+        document_index.load(case)
+        place_map.load(case)
     except KinError as error:
         errors.append(str(error))
     return {"case": str(case.root), "counts": counts, "summary": summary, "errors": errors, "warnings": warnings}

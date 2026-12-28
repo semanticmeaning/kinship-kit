@@ -964,8 +964,8 @@
 "'The link to the child belongs to a possible parent.'"
 ],
 [
-"'Общая линия построена по родительским связям.'",
-"'The shared line is based on the parent relationships.'"
+"'Общая линия построена по родительским связям. Самостоятельная связь о браке не установлена.'",
+"'The shared line is based on the parent relationships. A separate marriage relationship has not been established.'"
 ],
 [
 ">Личности не установлены<",
@@ -1018,5 +1018,33 @@
 [
 ">Проверка браков<",
 ">Marriage checks<"
+],
+[
+">Указатель</a>",
+">Index</a>"
+],
+[
+">Карта</a>",
+">Map</a>"
+],
+[
+"'Опровергающий источник'",
+"'Opposing source'"
+],
+[
+"'Источник за и против'",
+"'Supporting and opposing source'"
+],
+[
+"'Подтверждающий источник'",
+"'Supporting source'"
+],
+[
+"родители общего ребёнка",
+"parents of the same child"
+],
+[
+"'общий ребёнок'",
+"'shared child'"
 ]
 ]

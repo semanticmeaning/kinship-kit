@@ -242,6 +242,8 @@ def main() -> None:
     cfg["site"]["identity_versions"] = [{"pair": ["P-0007", "P-0008"], "claim": "C-0008", "documents": [
         {"artifact": "A-0007", "locator": "Запись о рождении кандидата", "note": "Возраст сопоставляется с призывным списком"},
         {"artifact": "A-0008", "locator": "Строка призывного списка", "note": "Тождество кандидатов ещё не установлено"}]}]
+    from site_examples import add as add_site_examples
+    cfg.setdefault("site", {}).update(add_site_examples(case, kin, "ru"))
     cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     kin(case, "case", "set", "privacy.public_stories=allow", "--by", "Автор демо-дела")
     print(f"Демо-дело готово: {case}\nДальше: kin --case {case} status")

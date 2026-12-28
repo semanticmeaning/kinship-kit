@@ -326,8 +326,17 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
     def has_doc(arts):
         return any(a in sources and not fam_src(a) for a in arts)
 
+    opposing = {c['id']: set(c.get('against', [])) for c in pub['claims']}
+    for r in pub['relationships']:
+        opposing[r['id']] = set(split_ids(case.index('relationships')[r['id']].get('contradicting_artifact_ids')))
+        for cid in r['claims']:
+            opposing[r['id']].update(opposing.get(cid, set()))
+
     def docs_for(arts, item, inherited=()):
-        return document_links.for_artifacts(files_of, links, arts, item, inherited)
+        against = opposing.get(item, set())
+        result = document_links.for_artifacts(files_of, links, list(dict.fromkeys([*arts, *sorted(against)])), item, inherited)
+        return [{**d, 'role': 'supporting+contradicting' if d['a'] in against and d['a'] in arts else
+                 'contradicting' if d['a'] in against else 'supporting'} for d in result]
 
     # --- утверждения
     claims, by_person = {}, defaultdict(list)
@@ -339,7 +348,8 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
         claims[c["id"]] = {"id": c["id"], "text": c["statement"], "type": c["type"], "st": st, "lv": lv, "subj": c["subjects"],
                            "next": "" if public else reg_claims.get(c["id"], {}).get("next_action", ""),  # планы — не для публики
                            "why": c.get("rationale", ""),
-                           "arts": arts, "docs": docs_for(arts, c["id"])}
+                           "arts": arts, "against": list(c.get("against", [])),
+                           "externalArts": list(dict.fromkeys([*arts, *c.get("against", [])])), "docs": docs_for(arts, c["id"])}
         for s in c["subjects"]:
             by_person[s].append(c["id"])
 
@@ -372,7 +382,9 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
               "research" if st in ("hypothesis", "contradicted", "unresolved") or cand(r["a"]) or cand(r["b"]) else
               "family" if not has_doc(arts) else "doc2" if st in ("corroborated", "strongly-corroborated") else "doc1")
         e = {"id": r["id"], "a": r["a"], "b": r["b"], "t": t, "lv": lv, "st": st, "claims": r["claims"], "arts": arts,
-             "why": r.get("rationale", ""), "docs": docs_for(arts, r["id"], r["claims"])}
+             "why": r.get("rationale", ""), "against": sorted(opposing.get(r["id"], set())),
+             "externalArts": list(dict.fromkeys([*arts, *sorted(opposing.get(r["id"], set()))])),
+             "docs": docs_for(arts, r["id"], r["claims"])}
         if lv in ("research", "rejected"):
             e["need"] = need_for(r["claims"], r["a"], r["b"])
         if lv == "rejected":
@@ -438,7 +450,8 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
                 edges.remove(e)
                 seen.discard((t, *sorted((a, b))))
             e = {"id": c["id"], "a": a, "b": b, "t": t, "lv": "rejected" if rej else "research",
-                      "st": c["st"], "claims": [c["id"]], "arts": c["arts"], "why": c["text"], "need": c["next"],
+                      "st": c["st"], "claims": [c["id"]], "arts": c["arts"], "externalArts": c["externalArts"],
+                      "against": c["against"], "why": c["text"], "need": c["next"],
                       "docs": c["docs"], **({"reason": c["why"] or c["text"]} if rej else {})}
             if t == "identity":
                 if len(set(c["subj"])) == 2 and tuple(sorted((a, b))) not in pair_links:
@@ -574,6 +587,8 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
             written[pid].append(m["name_as_written"])
     birth_subjects = {cid: _birth_subjects(case, reg_claims[cid], mentions)
                       for cid, c in claims.items() if c["type"] in {"birth", "baptism"}}
+    death_subjects = {cid: birth_context.subjects(case, reg_claims[cid], mentions, allowed_roles={"deceased", "subject"})
+                      for cid, c in claims.items() if c['type'] == 'death'}
     published_claims = {c["id"]: c for c in pub["claims"]}
     persons = []
     for pid in sorted(visible):
@@ -583,13 +598,21 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
         for e in edges:
             if pid in (e["a"], e["b"]):
                 arts += [a for a in e["arts"] if a not in arts]
-        ok = lambda types, pc=pc: any(c["type"] in types and c["lv"] in ("doc1", "doc2") for c in pc)  # noqa: E731
         conflict = lambda types, pc=pc: len({reg_claims.get(c["id"], {}).get("date") for c in pc  # noqa: E731
                                       if c["type"] in types and c["lv"] != "rejected" and reg_claims.get(c["id"], {}).get("date")}) > 1
         own_birth = [c for c in pc if pid in birth_subjects.get(c["id"], set())]
         b = _date(p["birth"], bool(_birth_field_claim(pid, "date", p["birth"], pc, reg_claims, birth_subjects)),
                   conflict({"birth"}, pc=own_birth), lang)
-        d = _date(p["death"], ok({"death", "burial"}), conflict({"death"}), lang)
+        death_claim = next((c['id'] for c in pc if c['type'] == 'death' and c['lv'] in {'doc1', 'doc2'}
+                            and pid in death_subjects.get(c['id'], set()) and edtf.parse(p['death'])
+                            and edtf.parse(p['death']) == edtf.parse(reg_claims[c['id']].get('date', ''))), None)
+        own_death = [c for c in pc if pid in death_subjects.get(c['id'], set())]
+        d = _date(p["death"], bool(death_claim), conflict({"death"}, pc=own_death), lang)
+        if d and death_claim:
+            d['claim'] = death_claim
+        birth_claim = _birth_field_claim(pid, 'date', p['birth'], pc, reg_claims, birth_subjects)
+        if b and birth_claim:
+            b['claim'] = birth_claim
         places = p.get("places") or []
         place = next((value for value in places if _birth_field_claim(pid, "place", value, pc, reg_claims, birth_subjects)),
                      places[0] if places else "")
@@ -685,6 +708,10 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
             x["photo"] = portraits[x["id"]]
         if x["id"] in versions["rank"]:
             x["rank"] = versions["rank"][x["id"]]
+    from . import document_index, place_map
+    index_data = document_index.build(case, profile, visible, sources, files_of)
+    map_data = place_map.build(case, profile, visible, claims)
+    h.update(json.dumps([index_data, map_data], sort_keys=True, ensure_ascii=False).encode())
     schema, change = _git_change(case, public)
     asof = max((a.get("captured_at", "")[:10] for a in reg_arts.values() if a.get("captured_at")), default="")
     living_shown = not public or case.config.get("privacy", {}).get("public_living") == "allow"
@@ -694,6 +721,7 @@ def build(case: Case, profile: str, pub: dict) -> tuple[dict, list[tuple[Path, s
                      "hidden_persons": pub["meta"].get("hidden_persons"), "aliases": sorted(aliases.items())},
             "lines": lines, "gens": gens, "persons": persons, "edges": edges, "claims": out_claims,
             "arts": arts_out, "feedback": fb_items, "families": families,
+            "document_index": index_data, "place_map": map_data,
             "marriage_conflicts": marriage_conflicts, "marriage_reviews": marriage_reviews,
             "versions": {"groups": versions["groups"], "marriage_order": versions["marriage_order"]}}
     return data, manifest

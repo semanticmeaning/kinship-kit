@@ -43,3 +43,8 @@ SHA-256 исходников: `33f4d1d17ae362a31710d485489a28edcc88457c81628e603
 SIL Open Font License 1.1 (текст — `fonts/OFL.txt`, копируется в каждую сборку сайта). Файлы — подмножества Google Fonts, без изменений.
 
 Демонстрационное дело (`examples/demo`) полностью вымышлено: люди, места, архивы и шифры не существуют.
+
+Подложка карты Natural Earth 1:110m: public domain, условия — https://www.naturalearthdata.com/about/terms-of-use/.
+Снимок `nvkelso/natural-earth-vector` commit `ca96624a56bd078437bca8184e78163e5039ad19`,
+`geojson/ne_110m_land.geojson`. Оставлены внешние контуры, координаты округлены до трёх знаков.
+Происхождение, контрольные суммы и изменения — `skills/kinship-kit/licenses/natural-earth.md`.

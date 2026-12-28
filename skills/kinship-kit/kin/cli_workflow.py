@@ -412,6 +412,18 @@ def cmd_agents_install(args) -> int:
 # ------------------------------------------------------------------ публикация и хук
 
 
+def cmd_site_check(args) -> int:
+    from . import site_check
+    case = _case(args)
+    out = case.root / 'site' / args.profile
+    if not out.resolve().is_relative_to(case.root):
+        raise KinError('Сборка должна находиться внутри папки дела.')
+    result = site_check.run(out, matrix=args.matrix)
+    _out(args, result, f"Проверка сайта: {result['status']}; ошибок: {result['errors']}. "
+         'Проверен шаблон набора; исторический аудит и визуальное чтение PDF выполняются отдельно.')
+    return 0 if result['status'] == 'pass' else 1 if result['status'] == 'fail' else 2
+
+
 def cmd_site_documents(args) -> int:
     result = document_diagnostics.report(_case(args), scope=args.scope, profile=args.profile,
                                          export=Path(args.export) if args.export else None,
@@ -661,6 +673,12 @@ def cmd_site_theme(args) -> int:
 
 
 def add_site_publish(site_sub, common) -> None:
+    p = site_sub.add_parser('check', help='Проверить галерею и раскладку готовой сборки (только чтение)')
+    p.add_argument('--profile', choices=['public', 'private'], default='private')
+    p.add_argument('--matrix', action='store_true', help='Все люди в фокусе и семейные фильтры во всех режимах')
+    common(p)
+    p.set_defaults(fn=cmd_site_check)
+
     p = site_sub.add_parser("documents", help="Диагностика документов реестра или готового экспорта (только чтение)")
     p.add_argument("--scope", choices=["registry", "published"], default="registry")
     p.add_argument("--profile", choices=["public", "private"], default="public")
