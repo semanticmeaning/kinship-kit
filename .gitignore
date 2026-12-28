@@ -13,3 +13,6 @@ CLAUDE.local.md
 _site/
 build/
 *.egg-info/
+# Public source CA certificates, never private keys.
+!skills/kinship-kit/kin/ca/russian_trusted_root_ca.pem
+!skills/kinship-kit/kin/ca/russian_trusted_sub_ca.pem

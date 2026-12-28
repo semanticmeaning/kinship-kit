@@ -48,3 +48,9 @@ SIL Open Font License 1.1 (текст — `fonts/OFL.txt`, копируется 
 Снимок `nvkelso/natural-earth-vector` commit `ca96624a56bd078437bca8184e78163e5039ad19`,
 `geojson/ne_110m_land.geojson`. Оставлены внешние контуры, координаты округлены до трёх знаков.
 Происхождение, контрольные суммы и изменения — `skills/kinship-kit/licenses/natural-earth.md`.
+
+Помощник GWAR в 0.8.18 (`kin/gwar.py`, `kin/gwar_http.py`) выборочно адаптирован из `scripts/gwar.py`
+и `scripts/research_common.py` снимка ex-ussr-kinship-research 1.46.0 (MIT, © 2026 Denis Shiryaev).
+SHA-256: `64d1058f9c3de3d5bb5921280d368a42a092347023b342c30768da0a4f48f9a0` и
+`8c6d25a5f795316ca9baf80aa624c6b5eb980813416c98d3bb019eab459af7eb`.
+Public CA certificates, их происхождение и DER-хеши — `skills/kinship-kit/kin/ca/README.md`.

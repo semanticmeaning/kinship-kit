@@ -297,6 +297,43 @@ def cmd_search_familysearch(args) -> int:
     return 0
 
 
+def cmd_search_gwar(args) -> int:
+    from . import gwar
+    action = args.gwar_action
+    if action == 'access':
+        result = gwar.access()
+        _out(args, result, 'GWAR: доступ к API подтверждён.' if result['available'] else
+             'GWAR: доступ не подтверждён. '+result['blocked']['message'])
+        return 0 if result['available'] else 1
+    if action in ('places', 'surnames'):
+        result = gwar.analyze(args.inputs, action, args.gwar_target)
+        if args.out:
+            gwar.write_new(args.out, result, args.inputs)
+    elif action == 'page':
+        if gwar.output_path(args.out).exists():
+            raise KinError('Для page нужен новый выходной файл.')
+        result = gwar.pages(gwar.SourceClient(), args.pages)
+        gwar.write_new(args.out, result)
+    else:
+        if action == 'volost':
+            fields = {'birth_place_volost': args.volost, 'birth_place_gubernia': args.gubernia}
+        else:
+            mapping = {'surname': 'last_name', 'given': 'first_name', 'patronymic': 'middle_name',
+                       'event_place': 'event_place', 'regiment': 'military_unit_name', 'birth_place': 'birth_place',
+                       'gubernia': 'birth_place_gubernia'}
+            fields = {field: getattr(args, flag) for flag, field in mapping.items() if getattr(args, flag)}
+        kinds = list(gwar.KINDS) if 'all' in args.kind else list(dict.fromkeys(args.kind))
+        result = gwar.search(fields, kinds, args.max_records, args.out)
+    if args.out:
+        report = {'out': args.out, 'source': result['source'], 'coverage': result['coverage'],
+                  'blocked': result.get('blocked'), 'error': result.get('error')}
+        _out(args, report, f"Сохранено: {args.out}; покрытие {'complete' if result['coverage']['complete'] else 'partial/blocked'}. "
+             'Личность и родство не установлены.')
+    else:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if result['coverage']['complete'] else 1
+
+
 def cmd_search_check(args) -> int:
     case = _case(args)
     prev = workflow.similar_searches(case, args.source, args.query or "", args.period or "")
@@ -594,6 +631,37 @@ def add_commands(sub, common) -> None:
     p.add_argument("--out", help="Новый файл выдачи (без перезаписи); иначе JSON в stdout")
     common(p)
     p.set_defaults(fn=cmd_search_familysearch)
+    gwar_parser = g.add_parser('gwar', help='Первая мировая: поиск GWAR и сравнение сохранённых карточек')
+    gwar_sub = gwar_parser.add_subparsers(dest='gwar_action', required=True)
+    p = gwar_sub.add_parser('access', help='Проверить HTTPS и API синтетическим запросом, без личных сведений')
+    common(p)
+    p.set_defaults(fn=cmd_search_gwar)
+    for action in ('search', 'volost'):
+        p = gwar_sub.add_parser(action, help='Поиск по человеку/месту' if action == 'search' else 'Поиск по волости/губернии')
+        if action == 'search':
+            for flag in ('surname', 'given', 'patronymic', 'event-place', 'regiment', 'birth-place', 'gubernia'):
+                p.add_argument('--'+flag, help='Поле сайта: место жительства/призыва; не доказанное место рождения'
+                               if flag == 'birth-place' else None)
+        else:
+            p.add_argument('--volost', required=True)
+            p.add_argument('--gubernia', required=True)
+        p.add_argument('--kind', nargs='+', choices=['all', 'reports', 'hospitals', 'awards', 'pows'], default=['all'])
+        p.add_argument('--max-records', type=int, default=1000)
+        p.add_argument('--out', required=True, help='Приватный JSON; повтор того же запроса продолжает контрольную точку')
+        common(p)
+        p.set_defaults(fn=cmd_search_gwar)
+    p = gwar_sub.add_parser('page', help='Метаданные выбранных pages_id и адреса сканов, без скачивания изображений')
+    p.add_argument('--pages', nargs='+', type=int, required=True)
+    p.add_argument('--out', required=True, help='Новый приватный JSON')
+    common(p)
+    p.set_defaults(fn=cmd_search_gwar)
+    for action in ('places', 'surnames'):
+        p = gwar_sub.add_parser(action, help='Сравнение написаний в сохранённых выдачах, без сети')
+        p.add_argument('--input', dest='inputs', nargs='+', required=True)
+        p.add_argument('--target', dest='gwar_target', help='Название/фамилия для ранжирования; сходство не устанавливает тождество')
+        p.add_argument('--out', help='Новый файл; иначе JSON в stdout')
+        common(p)
+        p.set_defaults(fn=cmd_search_gwar)
     p = g.add_parser("check", help="Был ли уже такой безрезультатный поиск")
     p.add_argument("--source", required=True)
     p.add_argument("--query")
