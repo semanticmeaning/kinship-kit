@@ -110,7 +110,7 @@ class TestFullAuditPreparation(Base):
         self.assertIn('внутри папки дела', result.stderr)
 
     def test_inaccessible_directory_is_visible_and_its_contents_remain_unknown(self):
-        blocked = self.case / 'unavailable-scans'
+        blocked = (self.case / 'unavailable-scans').resolve()
         blocked.mkdir()
         (blocked / 'unseen.txt').write_text('synthetic unavailable record', encoding='utf-8')
         original = os.scandir
