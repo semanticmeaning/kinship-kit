@@ -26,7 +26,8 @@ v1.11.0 (MIT, © 2026 Denis Shiryaev) и адаптированы. Лиценз�
 | `init_case.py` | `kin init` |
 | `hash_artifact.py` | `kin source add` (sha256 автоматически) |
 | `register_search.py` | `kin search import` — локальные выдачи manual/FamilySearch/GWAR; [форматы, охват и повторы](search-import.md) |
-| `gwar.py`, `familysearch*.py`, `build_pdf.py` | **ещё не перенесены** — упоминания `scripts/…` в справочниках относятся к исходному навыку |
+| `familysearch.py`, `familysearch_browser.py` | `kin search familysearch` — [локальный поиск по фрагментам](familysearch-fragments.md), без сети |
+| `gwar.py`, `build_pdf.py`, `scan_montage.py` | **ещё не перенесены** — упоминания `scripts/…` в справочниках относятся к исходному навыку |
 
 ## Что где читать
 

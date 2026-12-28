@@ -23,6 +23,13 @@ orenburg-chelyabinsk-verkhneuralsk, regional-routes-mari-pavlodar-uzbekistan и 
 Сохранены идеи снимков-наводок, учёта охвата и повторного использования карточек; запись/откат и поля — native kin.
 Исходные клиенты сетевого поиска этим переносом не включены.
 
+Локальный анализатор `kin/familysearch_fragments.py` в 0.8.16 выборочно адаптирован из
+`scripts/familysearch.py` и `scripts/familysearch_browser.py` снимка 1.46.0 того же навыка (MIT, © 2026 Denis Shiryaev).
+SHA-256 исходников: `33f4d1d17ae362a31710d485489a28edcc88457c81628e60349465f4a6bc4be0` и
+`9818dc7d3b8b3ce345c91346805895bce6ef7fd6f06ec6bb469db58ba4622f27` соответственно.
+Сохранены наблюдаемые тексты/индексные имена и ограниченный охват; адаптированы CLI/MCP, локальные ID,
+сохранение всех локаторов дублирующейся карточки и детерминированный вывод. Сетевой доступ не включён.
+
 Правила оценки результата и подготовки платного шага (`references/research-results.md`) выборочно адаптированы
 из [agentic-genealogy](https://github.com/kravtsovd/agentic-genealogy), commit
 `5558e99dcd306374647e0c7865882dd87f59ed16`, документы `docs/02-how-an-agent-misleads-you.md` и `docs/07-economics.md`.

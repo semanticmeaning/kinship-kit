@@ -29,3 +29,8 @@ kin mcp config --client claude-desktop --case ~/kinship-cases/ivanovy  # claude_
 kin mcp config --client codex          --case ~/kinship-cases/ivanovy  # ~/.codex/config.toml
 ```
 Форматы конфигурации сверены с документацией клиентов на 2026-11-01.
+
+`kin search familysearch` через общий инструмент `kin` анализирует только локальные сохранённые фрагменты;
+каждый файл и `--config` проверяются по тем же папкам дела/`KIN_MCP_INBOX`, включая symlink.
+Без `--out` возвращается JSON выдачи. `--out` через MCP запрещён общим правилом записи вне управляемых команд;
+в терминале новый файл затем можно передать в `kin search import` (references/familysearch-fragments.md).

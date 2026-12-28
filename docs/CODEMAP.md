@@ -30,6 +30,7 @@ MCP-сервер: mcp_server.py → тот же kin отдельным проц�
 | `audit.py` | 260 | `kin audit`: правила по разделам 1–8 (схема, источники, слияния, утверждения, противоречия, связи, упоминания, гипотезы и задачи, ревью) и эвристики согласованности (`_consistency`, раздел 5а) |
 | `status.py` | 130 | `kin status`: состояние исследования из данных |
 | `person_search.py` | 130 | Персональные поиски для private из T/H/S/Q: связи с людьми, метки задач, история и фильтр скрытых участников |
+| `familysearch_fragments.py` | 196 | Локальные JSON-наблюдения FamilySearch → шаблоны имён/текста, кандидаты/локаторы и неполный охват для search import |
 | `search_leads.py` | 296 | `search import`: локальные manual/FamilySearch/GWAR → выдача/A, карточки/A, охват/S; дедупликация, транзакция, без P/M/C/R |
 | `workflow.py` | 540 | Задачи (`TRANSITIONS`, `task_gate`, `rank_tasks`), гипотезы, защита от повторных поисков (`guard_search`), ревью (`checklist`, `submit_review`, `review_ok`), `next_summary` |
 | `publish.py` | 320 | Кто виден (`person_visible`), публикационный набор (`build`), слова-запреты (`forbidden_terms`), проверка и замена утечек |
@@ -166,3 +167,8 @@ test_fact_evidence.py продолжают защищать правила пр�
 **Импорт поисковых наводок.** `search_leads.py`, CLI — `cli_workflow.cmd_search_import`; форматы и ограничения —
 `references/search-import.md`. MCP проверяет путь входного JSON в `mcp_server.Server._blocked`.
 Регрессии: `test_search_leads.py` — точный повтор, неполный охват, rollback, параллельность, ограничения доступа/публикации.
+
+**Поиск в сохранённых фрагментах FamilySearch.** `familysearch_fragments.py`, CLI —
+`cli_workflow.cmd_search_familysearch`; MCP проверяет каждый фрагмент и config.
+`test_familysearch_fragments.py` — pipeline к импорту, локальные ID, все локаторы, конфликты,
+охват/пустые страницы, отсутствие перезаписи, стабильность и границы доступа.

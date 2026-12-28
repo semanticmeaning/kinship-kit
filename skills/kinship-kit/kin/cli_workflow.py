@@ -282,6 +282,21 @@ def cmd_search_import(args) -> int:
     return 0
 
 
+def cmd_search_familysearch(args) -> int:
+    from . import familysearch_fragments
+    files = [Path(p) for p in args.files]
+    config = Path(args.config) if args.config else None
+    result = familysearch_fragments.analyze(files, args.surnames, args.beacons, config)
+    if args.out:
+        familysearch_fragments.write_result(Path(args.out), result, files + ([config] if config else []))
+        _out(args, {"out": args.out, "coverage": result["coverage"]},
+             f"Сохранено: {args.out}; наблюдений {result['coverage']['observed_rows']}, "
+             f"кандидатов {len(result['candidates'])}. Полнота коллекции не установлена.")
+    else:
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+    return 0
+
+
 def cmd_search_check(args) -> int:
     case = _case(args)
     prev = workflow.similar_searches(case, args.source, args.query or "", args.period or "")
@@ -559,6 +574,14 @@ def add_commands(sub, common) -> None:
     p.add_argument("--dry-run", action="store_true")
     common(p)
     p.set_defaults(fn=cmd_search_import)
+    p = g.add_parser("familysearch", help="Поиск по сохранённым фрагментам FamilySearch (без сети)")
+    p.add_argument("files", nargs="+")
+    p.add_argument("--surnames", nargs="+", default=[])
+    p.add_argument("--beacons", nargs="+", default=[])
+    p.add_argument("--config")
+    p.add_argument("--out", help="Новый файл выдачи (без перезаписи); иначе JSON в stdout")
+    common(p)
+    p.set_defaults(fn=cmd_search_familysearch)
     p = g.add_parser("check", help="Был ли уже такой безрезультатный поиск")
     p.add_argument("--source", required=True)
     p.add_argument("--query")
