@@ -239,6 +239,8 @@ def main() -> None:
     cfg_path = case / "case.json"
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     cfg.setdefault("site", {})["portraits"] = {"P-0002": {"artifact": "A-0013", "crop": "0.30,0.22,0.70,0.64"}}
+    from site_examples import add as add_site_examples
+    cfg.setdefault("site", {}).update(add_site_examples(case, kin, "en"))
     cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     kin(case, "case", "set", "privacy.public_stories=allow", "--by", "Demo case author")
     print(f"Demo case ready: {case}\nNext: kin --case {case} next")

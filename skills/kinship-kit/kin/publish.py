@@ -12,7 +12,7 @@ import json
 import re
 from pathlib import Path
 
-from . import edtf, person_search
+from . import document_index, edtf, person_search
 from .store import SCHEMA_VERSION, Case, KinError, now_iso, split_ids, split_list
 
 PROFILES = ("private", "public")
@@ -125,6 +125,9 @@ def build(case: Case, profile: str) -> dict:
         rels.append({"id": r["relationship_id"], "a": a, "type": r["relationship_type"], "b": b, "status": r["status"],
                      "claims": [x for x in split_ids(r.get("claim_ids")) if x in visible_claims], "sources": sup,
                      "rationale": r.get("rationale", "")})
+
+    if not public:
+        used_sources.update(m["artifact_id"] for m in document_index.selected(case, profile, set(visible)))
 
     artifacts = case.index("artifacts")
     sources = []

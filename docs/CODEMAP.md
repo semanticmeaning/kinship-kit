@@ -172,3 +172,12 @@ test_fact_evidence.py продолжают защищать правила пр�
 `cli_workflow.cmd_search_familysearch`; MCP проверяет каждый фрагмент и config.
 `test_familysearch_fragments.py` — pipeline к импорту, локальные ID, все локаторы, конфликты,
 охват/пустые страницы, отсутствие перезаписи, стабильность и границы доступа.
+
+## Дополнения 0.8.17
+
+- `full_audit.py` / `references/full-audit.md`: подготовка приватного прогона и предварительная версия метода.
+- `document_index.py`: выбор M/A и адресные локаторы; `place_map.py`: явные C/P/L/координаты/перемещения.
+- `web/explore.*`, `explore-text.json`, `land.json`: указатель/карта и локальная подложка, общий экспорт tree.json.
+- `site_check.py`, `web/check-site.js`, `layoutMetrics` в основном шаблоне: реальный браузер, галереи и матрица.
+- `tests/test_audit_site_transfer.py`: регрессии новых команд, приватности, доказательности и браузерных действий.
+- `docs/TRANSFER_STATUS.md`: состояние сверки и границы переносов; `references/site-explore.md`: настройки/проверки.

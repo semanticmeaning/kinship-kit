@@ -9,7 +9,7 @@ from .store import Case, KinError, split_ids
 PLACE_ROLES = {"birth", "baptism", "registration", "parents-residence", "origin", "related"}
 
 
-def subjects(case: Case, claim: dict, mentions: dict) -> set[str]:
+def subjects(case: Case, claim: dict, mentions: dict, *, allowed_roles=frozenset({"child", "subject"})) -> set[str]:
     """Участники собственного события; родители и свидетели не получают дату ребёнка."""
     people = {case.resolve_person(pid) for pid in split_ids(claim["subject_person_ids"])}
     linked = split_ids(claim.get("mention_ids"))
@@ -25,7 +25,7 @@ def subjects(case: Case, claim: dict, mentions: dict) -> set[str]:
         pid = case.resolve_person(m["person_id"])
         if pid in people:
             roles[pid].add(m.get("role", ""))
-    return {pid for pid, values in roles.items() if values and values <= {"child", "subject"}}
+    return {pid for pid, values in roles.items() if values and values <= allowed_roles}
 
 
 def _text(value, label: str) -> str:

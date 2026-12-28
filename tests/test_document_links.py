@@ -136,7 +136,8 @@ class TestDocumentLinks(DocumentFixture):
         text = self.add_source('scan', text='[СИНТЕТИЧЕСКИЙ ДОКУМЕНТ] Отдельная выписка')
         cid = self.claim('Выписка', text)
         data, _ = self.data()
-        self.assertEqual(next(c for c in data['claims'] if c['id'] == cid)['docs'], [{'a': text, 'f': ['scan.txt']}])
+        self.assertEqual(next(c for c in data['claims'] if c['id'] == cid)['docs'],
+                         [{'a': text, 'f': ['scan.txt'], 'role': 'supporting'}])
         self.configure({self.c1: [{'artifact': self.book, 'pdf_page': 1}, {'artifact': self.book, 'pdf_page': 2}]})
         data, _ = self.data()
         self.assertEqual([d['pdf_page'] for d in next(c for c in data['claims'] if c['id'] == self.c1)['docs']], [1, 2])

@@ -21,7 +21,7 @@ ALL = None
 ALLOWED: dict[str, set[str] | None] = {
     "source": {"add", "import-download"}, "person": ALL, "mention": ALL, "claim": ALL, "rel": ALL,
     "add": ALL, "update": ALL, "show": ALL, "list": ALL, "schema": ALL, "case": {"set", "line"},
-    "audit": ALL, "status": ALL, "publish": ALL, "site": {"build", "theme"}, "migrate": ALL, "next": ALL,
+    "audit": ALL, "status": ALL, "publish": ALL, "site": {"build", "theme", "check"}, "migrate": ALL, "next": ALL,
     "history": ALL, "task": ALL, "hypothesis": ALL, "search": ALL, "review": ALL, "request": ALL,
     "downloader": {"list", "build"}, "upgrade": {"check"}, "index": ALL, "find": ALL,
     "feedback": {"list", "show", "accept", "reject"}, "doctor": ALL,

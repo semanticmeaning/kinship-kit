@@ -41,7 +41,7 @@
 Команды выполнять из папки навыка или использовать абсолютный путь. `<дело>` — существующее дело вне навыка.
 
 ```bash
-python scripts/familysearch.py browser-import <дело>/sources/fs-fragment.json --surnames 'Петрова' --out <дело>/sources/fs-analysis.json
+kin search familysearch <дело>/sources/fs-fragment.json --surnames 'Петрова' --out <дело>/sources/fs-analysis.json
 ```
 
 Помощник читает только указанные файлы, ищет в наблюдённых именах и тексте, не обращается к FamilySearch и не управляет браузером. Для нескольких фрагментов передать несколько файлов. `--surnames` и `--beacons` принимают Python regex; `--config` — словари метка → выражение в `surnames` и `beacons`. Поиск касается всех сохранённых участников и вариантов имени, а не только основного лица.
@@ -49,8 +49,8 @@ python scripts/familysearch.py browser-import <дело>/sources/fs-fragment.jso
 ## Перенос в дело
 
 ```bash
-python scripts/register_search.py --case-dir <дело> --input <дело>/sources/fs-analysis.json --research-goal "Проверить кандидатов на родителей"
-python scripts/audit_evidence.py --case-dir <дело>
+kin search import <дело>/sources/fs-analysis.json --case <дело> --goal "Проверить кандидатов на родителей"
+kin audit --case <дело>
 ```
 
 Переносятся найденные локальные кандидаты и фактическое покрытие. JSON-снимки сохраняются с SHA-256; повторный импорт не создаёт дубликаты и не затирает ручную оценку, изменившаяся запись получает отдельный снимок. Сбой между записью двух CSV исправляется повтором той же команды.

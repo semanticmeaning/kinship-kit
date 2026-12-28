@@ -470,6 +470,11 @@ def cmd_line(args) -> int:
 
 
 def cmd_audit(args) -> int:
+    if args.prepare:
+        from .full_audit import prepare
+        rep = prepare(_case(args), args.prepare)
+        _out(args, rep, f"Подготовлен прогон: {rep['path']}; объектов {rep['scope_objects']}, все pending. Содержательный аудит не выполнен.")
+        return 0
     result = audit.run(_case(args))
     _out(args, result, audit.format_text(result))
     if result["errors"] or (args.strict and result["warnings"]):
@@ -703,6 +708,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=cmd_line)
 
     p = sub.add_parser("audit", help="Проверка целостности и доказательности")
+    p.add_argument("--prepare", metavar="ИМЯ", help="Подготовить новый приватный прогон под audits/ (без содержательной проверки)")
     p.add_argument("--strict", action="store_true", help="Код 1 и при предупреждениях")
     _common(p)
     p.set_defaults(fn=cmd_audit)

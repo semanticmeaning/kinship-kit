@@ -173,6 +173,20 @@ def build_into(case: Case, profile: str, out: Path, *, strict_layout: bool = Fal
         (out / f"index.{lang}.html").write_text(text, encoding="utf-8")
     default = case.config.get("language", "ru")
     (out / "index.html").write_text(versions.get(default, html), encoding="utf-8")
+    import html as html_module
+    words = json.loads((WEB / "explore-text.json").read_text(encoding="utf-8"))
+    template = (WEB / "explore.html").read_text(encoding="utf-8")
+    extra_pages = {}
+    for language in ("ru", "en"):
+        labels = {**words[language], "lang": language}
+        labels["words"] = json.dumps(words[language], ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+        extra_pages[language] = re.sub(
+            r"\{\{(\w+)\}\}", lambda match, labels=labels: labels["words"] if match[1] == "words" else html_module.escape(labels[match[1]]),
+            template)
+        (out / f"explore.{language}.html").write_text(extra_pages[language], encoding="utf-8")
+    (out / "explore.html").write_text(extra_pages.get(default, extra_pages["ru"]), encoding="utf-8")
+    for name in ("explore.css", "explore.js", "land.json"):
+        shutil.copyfile(WEB / name, out / name)
     if (WEB / "fonts").is_dir():  # шрифт страницы (Inter, SIL OFL 1.1) — свой, без обращения к внешним сайтам
         (out / "fonts").mkdir(exist_ok=True)
         for f in (WEB / "fonts").iterdir():
@@ -323,9 +337,7 @@ def check_layout(out: Path, page: Path | None = None) -> list[str]:
             warn.append(f"проверка раскладки «{query}» не выполнилась — страница не собралась")
             continue
         for key, name in (("under", "линии под карточками"), ("overlap", "наложения линий")):
-            # в режиме «Только подтверждённые» соединители супругов и семей начинаются под краем карточки — так рисует
-            # раскладка, на виде не сказывается; здесь проверяется только, что режим не показал лишних людей
-            if c.get(key) and "mode=conf" not in query:
+            if c.get(key):
                 warn.append(f"{name}: {c[key]} ({query}), например {json.dumps(c.get(key + 'Ex', [])[:3], ensure_ascii=False)}")
         if c.get("notAllowed"):
             warn.append(f"показаны люди, не разрешённые режимом ({query}): {', '.join(c['notAllowed'][:5])}")

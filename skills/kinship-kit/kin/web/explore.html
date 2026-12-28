@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme:light)" content="#FFFFFF">
+<meta name="theme-color" media="(prefers-color-scheme:dark)" content="#07080A">
+<meta name="robots" content="noindex, nofollow">
+<title>{{indexTitle}}</title>
+<link rel="stylesheet" href="fonts/inter.css">
+<link rel="stylesheet" href="explore.css">
+</head>
+<body>
+<header><nav aria-label="{{navigation}}"><a id="tree-link">{{tree}}</a><a id="index-link">{{index}}</a><a id="map-link">{{map}}</a></nav><a id="language-link">{{otherLanguage}}</a></header>
+<main>
+<div class="heading"><div><div class="eyebrow" id="case-title"></div><h1 id="page-title">{{indexTitle}}</h1><p id="intro">{{indexIntro}}</p></div><div class="scope" id="scope"></div></div>
+<div class="filters"><label>{{search}}<input id="search" type="search" placeholder="{{searchHint}}" autocomplete="off" enterkeyhint="search"></label><label id="status-label">{{link}}<select id="status"><option value="">{{allLinks}}</option><option value="confirmed">{{confirmed}}</option><option value="probable">{{probable}}</option><option value="possible">{{possible}}</option><option value="unlinked">{{unlinked}}</option><option value="rejected">{{rejected}}</option></select></label><label id="person-label" hidden>{{person}}<select id="person"><option value="">{{allPeople}}</option></select></label><label id="mode-label" hidden>{{view}}<select id="mode"><option value="research">{{research}}</option><option value="conf">{{documentsOnly}}</option></select></label><button id="clear" type="button">{{clear}}</button></div>
+<p id="result-count" role="status" aria-live="polite"></p>
+<section id="index-view"><ol id="index-results" class="index-results"></ol><div class="pages"><button id="prev">{{previous}}</button><span id="page-count"></span><button id="next">{{next}}</button></div></section>
+<section id="map-view" hidden><div class="map-layout"><div class="map-column"><div class="map-actions"><button id="zoom-in" aria-label="{{zoomIn}}">+</button><button id="zoom-out" aria-label="{{zoomOut}}">−</button><button id="fit">{{fit}}</button></div><div id="map-frame"><svg id="map-svg" role="group" aria-label="{{mapDescription}}"></svg></div><p class="map-note">{{mapNote}} <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a></p></div><ol id="map-results" class="map-results"></ol></div><p class="explanation">{{movementNote}}</p></section>
+<p id="error" role="alert" hidden></p>
+</main>
+<script>window.EXPLORE_I18N={{words}};</script>
+<script src="explore.js" defer></script>
+</body>
+</html>
